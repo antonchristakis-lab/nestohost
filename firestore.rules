@@ -1,0 +1,111 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Helper functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function isNotBlocked() {
+      return isSignedIn() && (
+        !exists(userDocPath()) ||
+        !(get(userDocPath()).data.get('isBlocked', false) == true)
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Users collection ---
+    // Each user can only read/write their own profile document.
+    // Moderation/admin fields (isBlocked, blockedAt, blockedReason, role) can NEVER be written by clients.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && !request.resource.data.keys().hasAny(['isBlocked', 'blockedAt', 'blockedReason', 'role']);
+
+      allow update: if isOwner(userId)
+        && isNotBlocked()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isBlocked', 'blockedAt', 'blockedReason', 'role']);
+
+      allow delete: if isOwner(userId) && isNotBlocked();
+
+      // User-level blocked list (characters or other users blocked by this user)
+      match /blocked/{targetId} {
+        allow read: if isOwner(userId) && isNotBlocked();
+
+        allow create, update: if isOwner(userId)
+          && isNotBlocked()
+          && request.resource.data.keys().hasOnly(['targetId', 'targetType', 'targetName', 'blockedAt'])
+          && request.resource.data.targetId == targetId
+          && request.resource.data.targetType in ['character', 'user']
+          && isValidString(request.resource.data.targetName, 1, 120);
+
+        allow delete: if isOwner(userId) && isNotBlocked();
+      }
+    }
+
+    // --- Conversations collection ---
+    // Strictly isolated to the owning userId.
+    match /conversations/{conversationId} {
+      allow read: if isNotBlocked()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isNotBlocked()
+        && request.resource.data.keys().hasOnly(['userId', 'characterId', 'saveHistory', 'title', 'updatedAt'])
+        && request.resource.data.userId == request.auth.uid
+        && isValidString(request.resource.data.characterId, 1, 128)
+        && isValidString(request.resource.data.title, 0, 200)
+        && request.resource.data.saveHistory is bool;
+
+      allow update: if isNotBlocked()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['userId', 'characterId', 'saveHistory', 'title', 'updatedAt'])
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.characterId == resource.data.characterId;
+
+      allow delete: if isNotBlocked()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // --- Messages collection ---
+    // Strictly isolated to the owning userId AND verified against the parent conversation's owner.
+    match /messages/{messageId} {
+      allow read: if isNotBlocked()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isNotBlocked()
+        && request.resource.data.keys().hasOnly(['conversationId', 'userId', 'characterId', 'sender', 'text', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && isValidString(request.resource.data.conversationId, 1, 128)
+        && isValidString(request.resource.data.characterId, 1, 128)
+        && request.resource.data.sender in ['user', 'assistant']
+        && isValidString(request.resource.data.text, 0, 20000)
+        && exists(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId))
+        && get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.userId == request.auth.uid;
+
+      // Messages are immutable; only create and delete are allowed.
+      allow update: if false;
+
+      allow delete: if isNotBlocked()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // --- Default deny for everything else ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
