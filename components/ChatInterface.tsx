@@ -6,6 +6,7 @@ import { onAuthStateChanged, signInAnonymously, type User as FirebaseUser } from
 import { auth } from '@/lib/firebase';
 import MessageBubble from './MessageBubble';
 import LanguageDropdown from './LanguageDropdown';
+import { GuestRequestButton } from '@/src/components/GuestRequestButton';
 import { HOTEL_UI_STRINGS } from '@/lib/hotelChatStrings';
 import type { HotelDTO } from '@/lib/hotelTypes';
 import type { Locale } from '@/lib/i18n';
@@ -224,6 +225,13 @@ export default function ChatInterface({
               <span className="hidden sm:inline-block text-[11px] px-2.5 py-1 rounded-full bg-dark-bg border border-dark-border text-text-muted">
                 {t.quotaLabel(quota.remaining, quota.limit)}
               </span>
+            )}
+            {widgetMode && (
+              <GuestRequestButton
+                hotelSlug={hotel.slug}
+                unit={unit}
+                language={language}
+              />
             )}
             <button
               type="button"

@@ -29,6 +29,22 @@ model Hotel {
   roomTypes          RoomType[]
   bookingInquiries   BookingInquiry[]
   owners             HotelOwner[]
+  guestRequests      GuestRequest[]
+}
+
+model GuestRequest {
+  id        String   @id @default(cuid())
+  hotelId   String
+  unit      String?
+  category  String   @default("OTHER")
+  message   String
+  status    String   @default("OPEN")
+  createdAt DateTime @default(now())
+
+  hotel     Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@index([hotelId])
+  @@index([hotelId, status])
 }
 
 model HotelOwner {

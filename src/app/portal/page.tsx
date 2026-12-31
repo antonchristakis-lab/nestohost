@@ -14,6 +14,8 @@ import { AdminBookingsTab, type AdminBookingInquiry } from '@/src/components/Adm
 import type { AdminHotel } from '@/src/components/AdminHotelsTab';
 import { PortalRoomsTab } from '@/src/components/PortalRoomsTab';
 import { PortalWidgetTab } from '@/src/components/PortalWidgetTab';
+import { PortalRequestsTab } from '@/src/components/PortalRequestsTab';
+import type { GuestRequestDTO, GuestRequestStatus } from '@/lib/guestRequestTypes';
 
 export default function OwnerPortalPage() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -25,7 +27,9 @@ export default function OwnerPortalPage() {
   const [selectedHotelId, setSelectedHotelId] = useState<string>('');
   const [bookings, setBookings] = useState<AdminBookingInquiry[]>([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
-  const [activeTab, setActiveTab] = useState<'bookings' | 'rooms' | 'widget'>('bookings');
+  const [requests, setRequests] = useState<GuestRequestDTO[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  const [activeTab, setActiveTab] = useState<'bookings' | 'requests' | 'rooms' | 'widget'>('bookings');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [loginEmail, setLoginEmail] = useState('');
@@ -85,6 +89,29 @@ export default function OwnerPortalPage() {
     }
   }, []);
 
+  const fetchRequests = useCallback(async (token: string, hotelId: string) => {
+    if (!hotelId) {
+      setRequests([]);
+      return;
+    }
+    setIsLoadingRequests(true);
+    try {
+      const res = await fetch(
+        `/api/portal/requests?hotelId=${encodeURIComponent(hotelId)}`,
+        {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store',
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setRequests(Array.isArray(data.requests) ? data.requests : []);
+      }
+    } finally {
+      setIsLoadingRequests(false);
+    }
+  }, []);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (user && !user.isAnonymous) {
@@ -104,6 +131,7 @@ export default function OwnerPortalPage() {
         setIdToken(null);
         setHotels([]);
         setBookings([]);
+        setRequests([]);
         setAccessError(null);
         setAuthLoading(false);
       }
@@ -114,8 +142,9 @@ export default function OwnerPortalPage() {
   useEffect(() => {
     if (idToken && selectedHotelId && !accessError) {
       void fetchBookings(idToken, selectedHotelId);
+      void fetchRequests(idToken, selectedHotelId);
     }
-  }, [idToken, selectedHotelId, accessError, fetchBookings]);
+  }, [idToken, selectedHotelId, accessError, fetchBookings, fetchRequests]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,6 +198,27 @@ export default function OwnerPortalPage() {
     setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
     showToast(`Το status ενημερώθηκε σε ${status}.`);
   };
+
+  const handleUpdateRequestStatus = async (id: string, status: GuestRequestStatus) => {
+    if (!idToken) return;
+    const res = await fetch(`/api/portal/requests/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + idToken,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || 'Σφάλμα ενημέρωσης status αιτήματος.');
+      return;
+    }
+    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+    showToast(`Το αίτημα ενημερώθηκε σε ${status}.`);
+  };
+
+  const openRequestsCount = requests.filter((r) => r.status !== 'DONE').length;
 
   const selectedHotel = hotels.find((h) => h.id === selectedHotelId) ?? hotels[0] ?? null;
 
@@ -342,6 +392,17 @@ export default function OwnerPortalPage() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('requests')}
+          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+            activeTab === 'requests'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          🛎️ Αιτήματα ({openRequestsCount > 0 ? `${openRequestsCount}/${requests.length}` : requests.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('rooms')}
           className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'rooms'
@@ -371,6 +432,15 @@ export default function OwnerPortalPage() {
             isLoading={isLoadingBookings}
             onRefresh={() => void fetchBookings(idToken, selectedHotel.id)}
             onUpdateStatus={handleUpdateBookingStatus}
+          />
+        )}
+
+        {activeTab === 'requests' && (
+          <PortalRequestsTab
+            requests={requests}
+            isLoading={isLoadingRequests}
+            onRefresh={() => void fetchRequests(idToken, selectedHotel.id)}
+            onUpdateStatus={handleUpdateRequestStatus}
           />
         )}
 
