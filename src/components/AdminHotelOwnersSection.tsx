@@ -22,6 +22,7 @@ export function AdminHotelOwnersSection({ hotelId, hotelName, idToken, onToast }
   const [owners, setOwners] = useState<HotelOwnerRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [newEmail, setNewEmail] = useState('');
+  const [newFirebaseUid, setNewFirebaseUid] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export function AdminHotelOwnersSection({ hotelId, hotelName, idToken, onToast }
   const handleAddOwner = async (e: React.FormEvent) => {
     e.preventDefault();
     const email = newEmail.trim().toLowerCase();
+    const firebaseUid = newFirebaseUid.trim();
     if (!email) return;
 
     setIsSaving(true);
@@ -62,11 +64,15 @@ export function AdminHotelOwnersSection({ hotelId, hotelName, idToken, onToast }
           'Content-Type': 'application/json',
           Authorization: 'Bearer ' + idToken,
         },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          ...(firebaseUid ? { firebaseUid } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setNewEmail('');
+      setNewFirebaseUid('');
       await loadOwners();
       onToast(`Προστέθηκε πρόσβαση /portal για το ${email}.`);
     } catch (err: any) {
@@ -123,15 +129,22 @@ export function AdminHotelOwnersSection({ hotelId, hotelName, idToken, onToast }
           required
           value={newEmail}
           onChange={(e) => setNewEmail(e.target.value)}
-          placeholder="owner@hotel.com"
+          placeholder="owner@hotel.com (Firebase email)"
           className="flex-1 bg-dark-card border border-dark-border rounded-lg px-3 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent"
+        />
+        <input
+          type="text"
+          value={newFirebaseUid}
+          onChange={(e) => setNewFirebaseUid(e.target.value)}
+          placeholder="Firebase UID (προαιρετικό)"
+          className="sm:w-56 bg-dark-card border border-dark-border rounded-lg px-3 py-1.5 text-xs font-mono text-text-primary focus:outline-none focus:border-accent"
         />
         <button
           type="submit"
           disabled={isSaving}
           className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-accent hover:bg-accent/90 text-white disabled:opacity-50 whitespace-nowrap"
         >
-          {isSaving ? 'Προσθήκη...' : '+ Ανάθεση Email'}
+          {isSaving ? 'Προσθήκη...' : '+ Ανάθεση Ιδιοκτήτη'}
         </button>
       </form>
 
@@ -151,7 +164,7 @@ export function AdminHotelOwnersSection({ hotelId, hotelName, idToken, onToast }
               <div className="min-w-0">
                 <span className="font-medium text-text-primary">{owner.email}</span>
                 <span className="ml-2 text-[10px] text-text-muted font-mono">
-                  {owner.firebaseUid ? 'Συνδεδεμένος λογαριασμός' : 'Αναμονή 1ου verified login'}
+                  {owner.firebaseUid ? `UID: ${owner.firebaseUid}` : 'Αναμονή 1ου verified login'}
                 </span>
               </div>
               <button

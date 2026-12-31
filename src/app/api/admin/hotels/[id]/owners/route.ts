@@ -81,6 +81,9 @@ export async function POST(
 
     const body = await req.json().catch(() => null);
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const rawFirebaseUid =
+      typeof body?.firebaseUid === 'string' ? body.firebaseUid.trim() : '';
+    const firebaseUid = rawFirebaseUid || null;
     if (!email || !EMAIL_RE.test(email)) {
       return NextResponse.json({ error: 'A valid email address is required.' }, { status: 400 });
     }
@@ -97,6 +100,7 @@ export async function POST(
       data: {
         hotelId,
         email,
+        firebaseUid,
         isActive: true,
       },
       select: {

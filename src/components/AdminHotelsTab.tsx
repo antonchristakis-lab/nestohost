@@ -516,7 +516,7 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
                 />
               </div>
               <div>
-                <label className={labelClass}>Email *</label>
+                <label className={labelClass}>Email επικοινωνίας (δημόσιο) *</label>
                 <input
                   type="email"
                   required
@@ -524,6 +524,9 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
                   onChange={(e) => setHotelForm((prev) => ({ ...prev, email: e.target.value }))}
                   className={inputClass}
                 />
+                <p className="text-[10px] text-text-muted mt-1">
+                  Δεν δίνει πρόσβαση στο /portal — ορίστε ιδιοκτήτες παρακάτω.
+                </p>
               </div>
             </div>
 
@@ -620,6 +623,21 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
               </div>
             </div>
           </form>
+
+          <div className="mt-6">
+            {editingHotelId ? (
+              <AdminHotelOwnersSection
+                hotelId={editingHotelId}
+                hotelName={hotelForm.name}
+                idToken={idToken}
+                onToast={onToast}
+              />
+            ) : (
+              <p className="border-t border-dark-border pt-4 text-xs text-text-muted">
+                💡 Μετά τη δημιουργία, θα μπορείτε να αναθέσετε ιδιοκτήτες (/portal) από τη φόρμα επεξεργασίας ή την ενότητα «Δωμάτια & Ιδιοκτήτες».
+              </p>
+            )}
+          </div>
         </div>
       )}
       {/* Hotels List */}
@@ -679,7 +697,7 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
                           : 'bg-dark-bg text-text-primary border-dark-border hover:border-accent'
                       }`}
                     >
-                      🛏️ Δωμάτια ({hotel.roomTypes.length})
+                      🛏️ Δωμάτια & Ιδιοκτήτες ({hotel.roomTypes.length})
                     </button>
                     {hotel.isActive && (
                       <a
