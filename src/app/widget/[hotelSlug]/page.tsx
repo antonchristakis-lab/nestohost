@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getHotelContext } from '@/lib/hotelTools';
 import { WidgetChatClient } from '@/src/components/WidgetChatClient';
@@ -8,11 +9,39 @@ export const dynamic = 'force-dynamic';
 
 interface WidgetPageProps {
   params: { hotelSlug: string };
-  searchParams?: { lang?: string };
+  searchParams?: { lang?: string; unit?: string };
+}
+
+function safeDecodeSlug(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw.trim();
+  }
+}
+
+export async function generateMetadata({ params }: WidgetPageProps): Promise<Metadata> {
+  const slug = safeDecodeSlug(params?.hotelSlug);
+  if (!slug) {
+    return { title: 'NestoHost' };
+  }
+
+  try {
+    const hotelContext = await getHotelContext(slug);
+    if (!hotelContext?.name) {
+      return { title: 'NestoHost' };
+    }
+    return {
+      title: `${hotelContext.name} — NestoHost`,
+    };
+  } catch {
+    return { title: 'NestoHost' };
+  }
 }
 
 export default async function HotelWidgetPage({ params, searchParams }: WidgetPageProps) {
-  const slug = typeof params?.hotelSlug === 'string' ? decodeURIComponent(params.hotelSlug).trim() : '';
+  const slug = safeDecodeSlug(params?.hotelSlug);
   if (!slug) {
     notFound();
   }
@@ -21,6 +50,9 @@ export default async function HotelWidgetPage({ params, searchParams }: WidgetPa
   if (!hotelContext) {
     notFound();
   }
+
+  const rawUnit = typeof searchParams?.unit === 'string' ? searchParams.unit.trim() : '';
+  const unit = rawUnit ? rawUnit.slice(0, 40) : undefined;
 
   const minPricePerNight =
     hotelContext.roomTypes.length > 0
@@ -47,5 +79,5 @@ export default async function HotelWidgetPage({ params, searchParams }: WidgetPa
     roomTypes: hotelContext.roomTypes,
   };
 
-  return <WidgetChatClient hotel={hotelDto} initialLang={searchParams?.lang} />;
+  return <WidgetChatClient hotel={hotelDto} initialLang={searchParams?.lang} unit={unit} />;
 }

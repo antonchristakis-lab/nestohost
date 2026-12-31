@@ -22,6 +22,7 @@ interface ChatInterfaceProps {
   onSelectLanguage: (locale: Locale) => void;
   onBack?: () => void;
   widgetMode?: boolean;
+  unit?: string;
 }
 
 export default function ChatInterface({
@@ -30,6 +31,7 @@ export default function ChatInterface({
   onSelectLanguage,
   onBack,
   widgetMode = false,
+  unit,
 }: ChatInterfaceProps) {
   const t = HOTEL_UI_STRINGS[language];
   const welcomeMessage = t.welcome(hotel);
@@ -201,9 +203,16 @@ export default function ChatInterface({
               </button>
             )}
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-text-primary truncate">
-                🏨 {hotel.name}
-              </h1>
+              <div className="flex items-center gap-2 min-w-0">
+                <h1 className="text-sm sm:text-base font-bold text-text-primary truncate">
+                  🏨 {hotel.name}
+                </h1>
+                {unit && (
+                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent/20 text-rose-200 border border-accent/40">
+                    {unit}
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-text-muted truncate">
                 Check-in {hotel.checkinTime} • Check-out {hotel.checkoutTime} • {t.roomsTotal(hotel.totalRooms)}
               </p>

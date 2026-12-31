@@ -8,9 +8,10 @@ import type { HotelDTO } from '@/lib/hotelTypes';
 interface WidgetChatClientProps {
   hotel: HotelDTO;
   initialLang?: string;
+  unit?: string;
 }
 
-export function WidgetChatClient({ hotel, initialLang }: WidgetChatClientProps) {
+export function WidgetChatClient({ hotel, initialLang, unit }: WidgetChatClientProps) {
   const [language, setLanguage] = useState<Locale>(
     initialLang && isLocale(initialLang) ? initialLang : DEFAULT_LOCALE
   );
@@ -22,6 +23,7 @@ export function WidgetChatClient({ hotel, initialLang }: WidgetChatClientProps) 
         language={language}
         onSelectLanguage={setLanguage}
         widgetMode
+        unit={unit}
       />
     </div>
   );
