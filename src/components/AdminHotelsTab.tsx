@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { HotelDTO, HotelRoomTypeDTO } from '@/lib/hotelTypes';
+import { AdminHotelOwnersSection } from './AdminHotelOwnersSection';
 
 export interface AdminHotel extends HotelDTO {
   createdAt: string;
@@ -891,6 +892,13 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
                         </table>
                       </div>
                     )}
+
+                    <AdminHotelOwnersSection
+                      hotelId={hotel.id}
+                      hotelName={hotel.name}
+                      idToken={idToken}
+                      onToast={onToast}
+                    />
                   </div>
                 )}
               </div>

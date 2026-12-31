@@ -28,6 +28,22 @@ model Hotel {
 
   roomTypes          RoomType[]
   bookingInquiries   BookingInquiry[]
+  owners             HotelOwner[]
+}
+
+model HotelOwner {
+  id          String   @id @default(cuid())
+  hotelId     String
+  email       String
+  firebaseUid String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  hotel       Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@unique([hotelId, email])
+  @@index([email])
+  @@index([firebaseUid])
 }
 
 model RoomType {
