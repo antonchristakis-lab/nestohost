@@ -235,7 +235,7 @@ export default function OwnerPortalPage() {
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="w-full bg-accent text-white py-2 rounded-lg text-sm font-semibold hover:bg-accent/90 disabled:opacity-50"
+                className="w-full bg-white hover:bg-gray-200 text-[#0B0B0F] py-2.5 px-4 rounded-lg text-sm font-bold shadow-md border border-white/20 focus:outline-none focus:ring-2 focus:ring-rose-400 transition-colors disabled:opacity-50"
               >
                 {isLoggingIn ? 'Σύνδεση...' : 'Σύνδεση στο Portal'}
               </button>
