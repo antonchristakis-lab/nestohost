@@ -1,40 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminAuth } from '@/lib/firebaseAdmin';
+import { verifyAdminEmail } from '@/lib/adminAuth';
 import { prisma } from '@/lib/prisma';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const ALLOWED_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED'] as const;
-
-async function verifyAdminEmail(req: NextRequest): Promise<{ authorized: boolean; email?: string }> {
-  const adminEmailEnv = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (!adminEmailEnv) {
-    return { authorized: false };
-  }
-
-  const authHeader = req.headers.get('authorization');
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return { authorized: false };
-  }
-
-  const idToken = authHeader.slice(7).trim();
-  if (!idToken) {
-    return { authorized: false };
-  }
-
-  try {
-    const decoded = await adminAuth.verifyIdToken(idToken, true);
-    const userEmail = decoded.email?.trim().toLowerCase();
-    if (userEmail && userEmail === adminEmailEnv) {
-      return { authorized: true, email: userEmail };
-    }
-    return { authorized: false };
-  } catch (err) {
-    console.error('Admin token verification failed:', err);
-    return { authorized: false };
-  }
-}
 
 /**
  * `GET /api/admin/bookings`: Επιστρέφει τη λίστα των `BookingInquiry` από την PostgreSQL

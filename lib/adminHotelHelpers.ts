@@ -1,0 +1,91 @@
+import type { Prisma } from '@prisma/client';
+
+export const HOTEL_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export function parseAmenitiesInput(value: unknown): string[] | null {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return null;
+}
+
+export function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function serializeAdminHotel(hotel: {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  address: string;
+  phone: string;
+  email: string;
+  checkinTime: string;
+  checkoutTime: string;
+  amenities: string[];
+  cancellationPolicy: string;
+  bookingUrl: string | null;
+  isActive: boolean;
+  createdAt: Date;
+  roomTypes: Array<{
+    id: string;
+    name: string;
+    description: string;
+    maxGuests: number;
+    totalRooms: number;
+    basePricePerNight: Prisma.Decimal;
+    currency: string;
+  }>;
+  _count?: { bookingInquiries: number };
+}) {
+  const roomTypes = hotel.roomTypes.map((rt) => ({
+    id: rt.id,
+    name: rt.name,
+    description: rt.description,
+    maxGuests: rt.maxGuests,
+    totalRooms: rt.totalRooms,
+    basePricePerNight: Number(rt.basePricePerNight),
+    currency: rt.currency,
+  }));
+
+  const totalRooms = roomTypes.reduce((sum, rt) => sum + rt.totalRooms, 0);
+  const minPricePerNight =
+    roomTypes.length > 0 ? Math.min(...roomTypes.map((rt) => rt.basePricePerNight)) : null;
+
+  return {
+    id: hotel.id,
+    name: hotel.name,
+    slug: hotel.slug,
+    description: hotel.description,
+    address: hotel.address,
+    phone: hotel.phone,
+    email: hotel.email,
+    checkinTime: hotel.checkinTime,
+    checkoutTime: hotel.checkoutTime,
+    amenities: hotel.amenities,
+    cancellationPolicy: hotel.cancellationPolicy,
+    bookingUrl: hotel.bookingUrl,
+    isActive: hotel.isActive,
+    createdAt: hotel.createdAt.toISOString(),
+    bookingsCount: hotel._count?.bookingInquiries ?? 0,
+    totalRooms,
+    minPricePerNight,
+    currency: roomTypes[0]?.currency ?? 'EUR',
+    roomTypes,
+  };
+}

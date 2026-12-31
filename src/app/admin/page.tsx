@@ -5,6 +5,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, User as FirebaseUser } 
 import { auth } from '@/lib/firebase';
 import Link from 'next/link';
 import { AdminBookingsTab, type AdminBookingInquiry } from '@/src/components/AdminBookingsTab';
+import { AdminHotelsTab, type AdminHotel } from '@/src/components/AdminHotelsTab';
 
 interface AdminUser {
   uid: string;
@@ -18,32 +19,20 @@ interface AdminUser {
   creationTime: string | null;
 }
 
-interface AdminCharacter {
-  id: string;
-  name: string;
-  age: number;
-  tagline: string;
-  avatarUrl: string;
-  tags: string[];
-  greeting: string;
-  systemPrompt: string;
-  isActive: boolean;
-  translations?: Record<string, { name?: string; tagline?: string; tags?: string[] | string; greeting?: string; systemPrompt?: string }>;
-}
-
 /**
- * Σελίδα Admin Panel (`/admin`) για διαχείριση χρηστών (ρόλοι/όρια) και AI χαρακτήρων
- * (δημιουργία, επεξεργασία, ανέβασμα/συμπίεση εικόνας και αυτόματη μετάφραση σε EN, SE, DE).
- * Η πρόσβαση επαληθεύεται στον server βάσει του `ADMIN_EMAIL`.
+ * Σελίδα Admin Panel (`/admin`) για διαχείριση κρατήσεων, ξενοδοχείων/δωματίων
+ * και χρηστών (ρόλοι/όρια). Η πρόσβαση επαληθεύεται στον server βάσει του `ADMIN_EMAIL`.
  */
 export default function AdminPanel() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [idToken, setIdToken] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState(false);
-  const [activeTab, setActiveTab] = useState<'bookings' | 'users' | 'characters'>('bookings');
+  const [activeTab, setActiveTab] = useState<'bookings' | 'hotels' | 'users'>('bookings');
   const [bookings, setBookings] = useState<AdminBookingInquiry[]>([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
+  const [hotels, setHotels] = useState<AdminHotel[]>([]);
+  const [isLoadingHotels, setIsLoadingHotels] = useState(false);
 
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
@@ -51,198 +40,6 @@ export default function AdminPanel() {
   const [filterType, setFilterType] = useState<'all' | 'registered'>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [updatingUid, setUpdatingUid] = useState<string | null>(null);
-
-  // Characters state
-  const [characters, setCharacters] = useState<AdminCharacter[]>([]);
-  const [isLoadingCharacters, setIsLoadingCharacters] = useState(false);
-  const [charId, setCharId] = useState<string | null>(null);
-  const [charAge, setCharAge] = useState('25');
-  const [charAvatarUrl, setCharAvatarUrl] = useState('');
-  const [charIsActive, setCharIsActive] = useState(true);
-  const [isSavingChar, setIsSavingChar] = useState(false);
-  const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [formLang, setFormLang] = useState<'el' | 'en' | 'se' | 'de'>('el');
-  const [isTranslating, setIsTranslating] = useState(false);
-
-  const [charTranslations, setCharTranslations] = useState<
-    Record<'el' | 'en' | 'se' | 'de', { name: string; tagline: string; tags: string; greeting: string; systemPrompt: string }>
-  >({
-    el: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-    en: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-    se: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-    de: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-  });
-
-  const updateCurrentLangField = (field: 'name' | 'tagline' | 'tags' | 'greeting' | 'systemPrompt', val: string) => {
-    setCharTranslations((prev) => ({
-      ...prev,
-      [formLang]: {
-        ...prev[formLang],
-        [field]: val,
-      },
-    }));
-  };
-
-  /**
-   * Καλεί το `/api/admin/translate-character` για αυτόματη μετάφραση των ελληνικών πεδίων
-   * του χαρακτήρα σε Αγγλικά (EN), Σουηδικά (SE) και Γερμανικά (DE).
-   */
-  const handleAutoTranslate = async () => {
-    if (!idToken) return;
-    const elFields = charTranslations.el;
-    if (!elFields.name.trim() || !elFields.greeting.trim() || !elFields.systemPrompt.trim()) {
-      alert('Συμπληρώστε πρώτα τα βασικά ελληνικά πεδία (Όνομα, Greeting, System Prompt) πριν τη μετάφραση.');
-      return;
-    }
-
-    setIsTranslating(true);
-    try {
-      const res = await fetch('/api/admin/translate-character', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + idToken,
-        },
-        body: JSON.stringify({
-          name: elFields.name,
-          tagline: elFields.tagline,
-          tags: elFields.tags,
-          greeting: elFields.greeting,
-          systemPrompt: elFields.systemPrompt,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Translation failed');
-      }
-
-      const data = await res.json();
-      const formatTags = (tags?: string[] | string) =>
-        Array.isArray(tags) ? tags.join(', ') : (typeof tags === 'string' ? tags : '');
-      const sePrimary = data.se;
-      const seFallback = data.sv;
-      const resolvedSeTags = formatTags(sePrimary?.tags) || formatTags(seFallback?.tags);
-
-      setCharTranslations((prev) => ({
-        el: prev.el,
-        en: {
-          name: data.en?.name || prev.en.name,
-          tagline: data.en?.tagline || prev.en.tagline,
-          tags: formatTags(data.en?.tags) || prev.en.tags,
-          greeting: data.en?.greeting || prev.en.greeting,
-          systemPrompt: data.en?.systemPrompt || prev.en.systemPrompt,
-        },
-        se: {
-          name: sePrimary?.name || seFallback?.name || prev.se.name,
-          tagline: sePrimary?.tagline || seFallback?.tagline || prev.se.tagline,
-          tags: resolvedSeTags || prev.se.tags,
-          greeting: sePrimary?.greeting || seFallback?.greeting || prev.se.greeting,
-          systemPrompt: sePrimary?.systemPrompt || seFallback?.systemPrompt || prev.se.systemPrompt,
-        },
-        de: {
-          name: data.de?.name || prev.de.name,
-          tagline: data.de?.tagline || prev.de.tagline,
-          tags: formatTags(data.de?.tags) || prev.de.tags,
-          greeting: data.de?.greeting || prev.de.greeting,
-          systemPrompt: data.de?.systemPrompt || prev.de.systemPrompt,
-        },
-      }));
-
-      showToast('Η αυτόματη μετάφραση ολοκληρώθηκε επιτυχώς για EN, SE, DE!');
-    } catch (err: any) {
-      console.error('Auto translate error:', err);
-      alert(err.message || 'Αποτυχία αυτόματης μετάφρασης.');
-    } finally {
-      setIsTranslating(false);
-    }
-  };
-  /**
-   * Συμπιέζει την επιλεγμένη εικόνα στον browser (μέγιστη διάσταση 800px, JPEG 85%)
-   * και την ανεβάζει μέσω `POST /api/admin/upload`.
-   */
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !idToken) return;
-
-    setIsUploadingImage(true);
-    try {
-      const compressedBlob = await new Promise<Blob>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            let width = img.width;
-            let height = img.height;
-            const maxDim = 800;
-
-            if (width > height) {
-              if (width > maxDim) {
-                height = Math.round((height * maxDim) / width);
-                width = maxDim;
-              }
-            } else {
-              if (height > maxDim) {
-                width = Math.round((width * maxDim) / height);
-                height = maxDim;
-              }
-            }
-
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-              reject(new Error('Canvas context failed'));
-              return;
-            }
-            ctx.drawImage(img, 0, 0, width, height);
-
-            canvas.toBlob(
-              (blob) => {
-                if (blob) resolve(blob);
-                else reject(new Error('Canvas to Blob failed'));
-              },
-              'image/jpeg',
-              0.85
-            );
-          };
-          img.onerror = reject;
-          img.src = event.target?.result as string;
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-
-      const formData = new FormData();
-      formData.append('file', compressedBlob, file.name.replace(/\.[^/.]+$/, '') + '.jpg');
-
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        headers: {
-          Authorization: 'Bearer ' + idToken,
-        },
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'Upload failed');
-      }
-
-      const data = await res.json();
-      if (data.url) {
-        setCharAvatarUrl(data.url);
-        showToast('Η εικόνα ανέβηκε και συμπιέστηκε επιτυχώς!');
-      }
-    } catch (err: any) {
-      console.error('Image upload error:', err);
-      alert(err.message || 'Αποτυχία ανεβάσματος εικόνας.');
-    } finally {
-      setIsUploadingImage(false);
-      e.target.value = '';
-    }
-  };
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -330,25 +127,23 @@ export default function AdminPanel() {
     }
   };
 
-  /**
-   * Φέρνει όλους τους AI χαρακτήρες από το `GET /api/admin/characters`.
-   */
-  const fetchCharacters = async (token: string) => {
-    setIsLoadingCharacters(true);
+  const fetchHotels = async (token: string) => {
+    setIsLoadingHotels(true);
     try {
-      const res = await fetch('/api/admin/characters', {
+      const res = await fetch('/api/admin/hotels', {
         headers: {
           Authorization: 'Bearer ' + token,
         },
+        cache: 'no-store',
       });
       if (res.ok) {
         const data = await res.json();
-        setCharacters(Array.isArray(data.characters) ? data.characters : []);
+        setHotels(Array.isArray(data.hotels) ? data.hotels : []);
       }
     } catch (e) {
-      console.error('Fetch characters error:', e);
+      console.error('Fetch hotels error:', e);
     } finally {
-      setIsLoadingCharacters(false);
+      setIsLoadingHotels(false);
     }
   };
 
@@ -362,7 +157,7 @@ export default function AdminPanel() {
           setIdToken(token);
           await fetchUsers(token);
           await fetchBookings(token);
-          await fetchCharacters(token);
+          await fetchHotels(token);
         } catch (e) {
           console.error('Failed to get token:', e);
           setIdToken(null);
@@ -386,164 +181,9 @@ export default function AdminPanel() {
     }, 3500);
   };
 
-  const handleResetCharForm = () => {
-    setCharId(null);
-    setCharAge('25');
-    setCharAvatarUrl('');
-    setCharIsActive(true);
-    setFormLang('el');
-    setCharTranslations({
-      el: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-      en: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-      se: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-      de: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-    });
-  };
-
   /**
-   * Δημιουργεί ή ενημερώνει έναν χαρακτήρα AI (`POST /api/admin/characters`)
-   * με όλες τις μεταφράσεις (EL, EN, SE, DE) και έλεγχο ηλικίας 18+.
-   */
-  const handleSaveCharacter = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!idToken) return;
-    const ageNum = parseInt(charAge, 10);
-    const el = charTranslations.el;
-    if (!el.name.trim() || isNaN(ageNum) || ageNum < 18) {
-      alert('Συμπληρώστε έγκυρο ελληνικό όνομα και ηλικία (τουλάχιστον 18).');
-      return;
-    }
+   * Αλλάζει τον ρόλο χρήστη (`free`, `vip`, `unlimited`) μέσω `POST /api/admin/users`
 
-    setIsSavingChar(true);
-    try {
-      const cleanLangFields = (langData: { name: string; tagline: string; tags: string; greeting: string; systemPrompt: string }) => ({
-        name: langData.name.trim(),
-        tagline: langData.tagline.trim(),
-        tags: langData.tags.split(',').map((t) => t.trim()).filter(Boolean),
-        greeting: langData.greeting.trim(),
-        systemPrompt: langData.systemPrompt.trim(),
-      });
-
-      const formattedTranslations = {
-        el: cleanLangFields(el),
-        en: cleanLangFields(charTranslations.en),
-        se: cleanLangFields(charTranslations.se),
-        de: cleanLangFields(charTranslations.de),
-      };
-
-      const res = await fetch('/api/admin/characters', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + idToken,
-        },
-        body: JSON.stringify({
-          id: charId || undefined,
-          name: el.name.trim(),
-          age: ageNum,
-          tagline: el.tagline.trim(),
-          avatarUrl: charAvatarUrl.trim(),
-          tags: formattedTranslations.el.tags,
-          greeting: el.greeting.trim(),
-          systemPrompt: el.systemPrompt.trim(),
-          isActive: charIsActive,
-          translations: formattedTranslations,
-        }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || 'Failed to save character');
-      }
-
-      await fetchCharacters(idToken);
-      handleResetCharForm();
-      showToast('Ο χαρακτήρας αποθηκεύτηκε επιτυχώς!');
-    } catch (e: any) {
-      console.error('Save character error:', e);
-      alert(e.message || 'Σφάλμα αποθήκευσης χαρακτήρα.');
-    } finally {
-      setIsSavingChar(false);
-    }
-  };
-
-  const handleEditCharacter = (c: AdminCharacter) => {
-    setCharId(c.id);
-    setCharAge(String(c.age || 25));
-    setCharAvatarUrl(c.avatarUrl || '');
-    setCharIsActive(c.isActive !== false);
-
-    if (c.translations) {
-      const formatTags = (tags?: string[] | string) =>
-        Array.isArray(tags) ? tags.join(', ') : (typeof tags === 'string' ? tags : '');
-      const seTrans = c.translations.se;
-      const svTrans = c.translations.sv;
-
-      setCharTranslations({
-        el: {
-          name: c.translations.el?.name || c.name || '',
-          tagline: c.translations.el?.tagline || c.tagline || '',
-          tags: formatTags(c.translations.el?.tags) || formatTags(c.tags),
-          greeting: c.translations.el?.greeting || c.greeting || '',
-          systemPrompt: c.translations.el?.systemPrompt || c.systemPrompt || '',
-        },
-        en: {
-          name: c.translations.en?.name || '',
-          tagline: c.translations.en?.tagline || '',
-          tags: formatTags(c.translations.en?.tags),
-          greeting: c.translations.en?.greeting || '',
-          systemPrompt: c.translations.en?.systemPrompt || '',
-        },
-        se: {
-          name: seTrans?.name || svTrans?.name || '',
-          tagline: seTrans?.tagline || svTrans?.tagline || '',
-          tags: formatTags(seTrans?.tags) || formatTags(svTrans?.tags),
-          greeting: seTrans?.greeting || svTrans?.greeting || '',
-          systemPrompt: seTrans?.systemPrompt || svTrans?.systemPrompt || '',
-        },
-        de: {
-          name: c.translations.de?.name || '',
-          tagline: c.translations.de?.tagline || '',
-          tags: formatTags(c.translations.de?.tags),
-          greeting: c.translations.de?.greeting || '',
-          systemPrompt: c.translations.de?.systemPrompt || '',
-        },
-      });
-    } else {
-      setCharTranslations({
-        el: {
-          name: c.name || '',
-          tagline: c.tagline || '',
-          tags: Array.isArray(c.tags) ? c.tags.join(', ') : '',
-          greeting: c.greeting || '',
-          systemPrompt: c.systemPrompt || '',
-        },
-        en: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-        se: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-        de: { name: '', tagline: '', tags: '', greeting: '', systemPrompt: '' },
-      });
-    }
-    setFormLang('el');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleDeleteCharacter = async (id: string) => {
-    if (!idToken || !window.confirm('Είστε σίγουρος/η ότι θέλετε να διαγράψετε αυτόν τον χαρακτήρα;')) return;
-    try {
-      const res = await fetch(`/api/admin/characters?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: 'Bearer ' + idToken,
-        },
-      });
-      if (!res.ok) throw new Error('Failed to delete character');
-      await fetchCharacters(idToken);
-      showToast('Ο χαρακτήρας διαγράφηκε.');
-    } catch (e) {
-      console.error('Delete character error:', e);
-      alert('Σφάλμα διαγραφής χαρακτήρα.');
-    }
-  };
   /**
    * Αλλάζει τον ρόλο χρήστη (`free`, `vip`, `unlimited`) μέσω `POST /api/admin/users`
    * και ενημερώνει άμεσα το αντίστοιχο `customDailyLimit` στο τοπικό state.
@@ -711,21 +351,21 @@ export default function AdminPanel() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('hotels')}
+          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+            activeTab === 'hotels' ? 'border-accent text-accent' : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          🏢 Ξενοδοχεία ({hotels.length})
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('users')}
           className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'users' ? 'border-accent text-accent' : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
           👥 Χρήστες ({users.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('characters')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'characters' ? 'border-accent text-accent' : 'border-transparent text-text-muted hover:text-text-primary'
-          }`}
-        >
-          🎭 Χαρακτήρες ({characters.length})
         </button>
       </div>
 
@@ -736,6 +376,16 @@ export default function AdminPanel() {
             isLoading={isLoadingBookings}
             onRefresh={() => idToken && void fetchBookings(idToken)}
             onUpdateStatus={handleUpdateBookingStatus}
+          />
+        )}
+
+        {activeTab === 'hotels' && idToken && (
+          <AdminHotelsTab
+            hotels={hotels}
+            isLoading={isLoadingHotels}
+            idToken={idToken}
+            onRefresh={() => fetchHotels(idToken)}
+            onToast={showToast}
           />
         )}
 
@@ -898,275 +548,6 @@ export default function AdminPanel() {
           </>
         )}
 
-        {activeTab === 'characters' && (
-          <div className="space-y-6">
-            <div className="bg-dark-card border border-dark-border rounded-xl p-6 shadow-xl">
-              <div className="flex items-center justify-between mb-4 pb-3 border-b border-dark-border">
-                <h2 className="text-base font-bold">
-                  {charId ? `Επεξεργασία Χαρακτήρα: ${charTranslations.el.name}` : '➕ Δημιουργία Νέου Χαρακτήρα AI'}
-                </h2>
-                {charId && (
-                  <button
-                    type="button"
-                    onClick={handleResetCharForm}
-                    className="text-xs px-3 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary"
-                  >
-                    Ακύρωση Επεξεργασίας
-                  </button>
-                )}
-              </div>
-
-              <form onSubmit={handleSaveCharacter} className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-dark-border">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-text-muted">Γλώσσα Φόρμας:</span>
-                    {(['el', 'en', 'se', 'de'] as const).map((lang) => (
-                      <button
-                        key={lang}
-                        type="button"
-                        onClick={() => setFormLang(lang)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase transition-colors ${
-                          formLang === lang ? 'bg-accent text-white' : 'bg-dark-bg text-text-muted hover:text-text-primary border border-dark-border'
-                        }`}
-                      >
-                        {lang === 'el' ? '🇬🇷 EL' : lang === 'en' ? '🇬🇧 EN' : lang === 'se' ? '🇸🇪 SE' : '🇩🇪 DE'}
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleAutoTranslate}
-                    disabled={isTranslating}
-                    className="px-4 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
-                  >
-                    {isTranslating ? '⌛ Μετάφραση...' : '✨ Αυτόματη Μετάφραση (EN, SE, DE)'}
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs text-text-muted mb-1">Όνομα Χαρακτήρα ({formLang.toUpperCase()}) *</label>
-                    <input
-                      type="text"
-                      value={charTranslations[formLang].name}
-                      onChange={(e) => updateCurrentLangField('name', e.target.value)}
-                      placeholder="π.χ. Μαρίκα"
-                      className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-text-muted mb-1">Ηλικία (18+) *</label>
-                    <input
-                      type="number"
-                      min={18}
-                      value={charAge}
-                      onChange={(e) => setCharAge(e.target.value)}
-                      className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
-                      required
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-xs text-text-muted mb-1">Φωτογραφία / Avatar (URL ή Ανέβασμα)</label>
-                    <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-                      <input
-                        type="text"
-                        value={charAvatarUrl}
-                        onChange={(e) => setCharAvatarUrl(e.target.value)}
-                        placeholder="/avatars/12.webp ή /uploads/characters/..."
-                        className="flex-1 w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
-                      />
-                      <label className="cursor-pointer px-4 py-2 rounded-lg bg-dark-bg border border-dark-border text-xs font-medium text-text-primary hover:border-accent transition-colors flex items-center gap-2 whitespace-nowrap">
-                        <span>{isUploadingImage ? '⌛ Συμπίεση & Ανέβασμα...' : '📁 Ανέβασμα από Υπολογιστή'}</span>
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={handleImageUpload}
-                          disabled={isUploadingImage}
-                          className="hidden"
-                        />
-                      </label>
-                      {charAvatarUrl && (
-                        <div className="w-12 h-12 rounded-full overflow-hidden border border-dark-border shrink-0 bg-dark-bg flex items-center justify-center">
-                          <img src={charAvatarUrl} alt="Preview" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }} />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs text-text-muted mb-1">Τίτλος / Ιδιότητα (Tagline) ({formLang.toUpperCase()})</label>
-                    <input
-                      type="text"
-                      value={charTranslations[formLang].tagline}
-                      onChange={(e) => updateCurrentLangField('tagline', e.target.value)}
-                      placeholder="π.χ. Χορεύτρια καμπαρέ"
-                      className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-text-muted mb-1">Ετικέτες (Tags με κόμμα) ({formLang.toUpperCase()})</label>
-                    <input
-                      type="text"
-                      value={charTranslations[formLang].tags}
-                      onChange={(e) => updateCurrentLangField('tags', e.target.value)}
-                      placeholder="π.χ. Καμπαρέ, Ρομαντικό, Μυστήριο"
-                      className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-text-muted mb-1">Αρχικό Μήνυμα (Greeting) ({formLang.toUpperCase()}) *</label>
-                  <textarea
-                    rows={3}
-                    value={charTranslations[formLang].greeting}
-                    onChange={(e) => updateCurrentLangField('greeting', e.target.value)}
-                    placeholder="π.χ. *Τα φώτα της σκηνής έχουν χαμηλώσει...* «Αργήσατε λίγο...»"
-                    className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-text-muted mb-1">System Prompt ({formLang.toUpperCase()}) *</label>
-                  <textarea
-                    rows={4}
-                    value={charTranslations[formLang].systemPrompt}
-                    onChange={(e) => updateCurrentLangField('systemPrompt', e.target.value)}
-                    placeholder="Περιγράψτε τον χαρακτήρα, την προσωπικότητα, τον τόνο και τη συμπεριφορά του..."
-                    className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent font-mono text-xs"
-                    required
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="isActiveCheck"
-                    checked={charIsActive}
-                    onChange={(e) => setCharIsActive(e.target.checked)}
-                    className="w-4 h-4 accent-accent"
-                  />
-                  <label htmlFor="isActiveCheck" className="text-sm text-text-primary cursor-pointer">
-                    Ενεργός (Ορατός στο Chat)
-                  </label>
-                </div>
-
-                <div className="flex justify-end gap-3 pt-2">
-                  {charId && (
-                    <button
-                      type="button"
-                      onClick={handleResetCharForm}
-                      className="px-4 py-2 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary"
-                    >
-                      Ακύρωση
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={isSavingChar}
-                    className="px-5 py-2 rounded-lg bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors disabled:opacity-50"
-                  >
-                    {isSavingChar ? 'Αποθήκευση...' : charId ? 'Ενημέρωση Χαρακτήρα' : 'Δημιουργία Χαρακτήρα'}
-                  </button>
-                </div>
-              </form>
-            </div>
-            {/* Characters List */}
-            <div className="bg-dark-card border border-dark-border rounded-xl overflow-hidden shadow-xl">
-              <div className="p-4 border-b border-dark-border flex items-center justify-between">
-                <h3 className="text-sm font-bold">Λίστα Χαρακτήρων Firestore ({characters.length})</h3>
-                <button
-                  type="button"
-                  onClick={() => idToken && fetchCharacters(idToken)}
-                  disabled={isLoadingCharacters}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary"
-                >
-                  {isLoadingCharacters ? '⌛...' : '🔄 Ανανέωση'}
-                </button>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-dark-border bg-dark-bg/50 text-xs text-text-muted uppercase tracking-wider">
-                      <th className="p-4">Χαρακτήρας</th>
-                      <th className="p-4">Ηλικία & Tags</th>
-                      <th className="p-4">Τίτλος / Tagline</th>
-                      <th className="p-4">Κατάσταση</th>
-                      <th className="p-4 text-right">Ενέργειες</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-dark-border text-sm">
-                    {characters.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="p-8 text-center text-text-muted">
-                          Δεν βρέθηκαν αποθηκευμένοι χαρακτήρες στο Firestore.
-                        </td>
-                      </tr>
-                    ) : (
-                      characters.map((c) => (
-                        <tr key={c.id} className="hover:bg-dark-bg/30 transition-colors">
-                          <td className="p-4">
-                            <div className="flex items-center gap-3">
-                              {c.avatarUrl ? (
-                                <img src={c.avatarUrl} alt={c.name} className="w-10 h-10 rounded-full object-cover border border-dark-border" />
-                              ) : (
-                                <div className="w-10 h-10 rounded-full bg-accent/20 text-accent flex items-center justify-center font-bold">
-                                  {c.name.slice(0, 1)}
-                                </div>
-                              )}
-                              <div>
-                                <div className="font-bold text-text-primary">{c.name}</div>
-                                <div className="text-[10px] text-text-muted font-mono">ID: {c.id}</div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="p-4 text-xs">
-                            <div>{c.age} ετών</div>
-                            <div className="text-text-muted">{Array.isArray(c.tags) ? c.tags.join(', ') : ''}</div>
-                          </td>
-                          <td className="p-4 text-xs text-text-muted max-w-xs truncate">
-                            {c.tagline || '—'}
-                          </td>
-                          <td className="p-4">
-                            {c.isActive !== false ? (
-                              <span className="inline-block text-[11px] bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full font-medium">
-                                Ενεργός
-                              </span>
-                            ) : (
-                              <span className="inline-block text-[11px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-medium">
-                                Κρυφός
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-4 text-right space-x-2">
-                            <button
-                              type="button"
-                              onClick={() => handleEditCharacter(c)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-dark-border bg-dark-bg text-text-primary hover:border-accent transition-colors"
-                            >
-                              ✏️ Επεξεργασία
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCharacter(c.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
-                            >
-                              🗑️ Διαγραφή
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );
