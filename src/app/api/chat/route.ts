@@ -25,6 +25,7 @@ import {
   buildHotelSystemPrompt,
   checkAvailabilityAndPrice,
   createBookingInquiry,
+  createGuestRequest,
   getHotelContext,
   getHotelContextById,
 } from '@/lib/hotelTools';
@@ -579,6 +580,16 @@ async function executeHotelToolCall(
         typeof args.sourceChannel === 'string' && args.sourceChannel.trim()
           ? args.sourceChannel.trim()
           : 'AI_CHAT'
+      );
+      return JSON.stringify(result);
+    }
+
+    if (toolCall.function.name === 'create_guest_request') {
+      const result = await createGuestRequest(
+        hotelId,
+        typeof args.category === 'string' ? args.category : 'OTHER',
+        String(args.message ?? ''),
+        typeof args.unit === 'string' ? args.unit : undefined
       );
       return JSON.stringify(result);
     }

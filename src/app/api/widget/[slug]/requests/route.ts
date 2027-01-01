@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
+import { sendTelegramAlert } from '@/lib/telegram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -115,6 +116,19 @@ export async function POST(
         status: 'OPEN',
       },
     });
+
+    try {
+      await sendTelegramAlert({
+        id: created.id,
+        hotelName: hotel.name,
+        unit: created.unit,
+        category: created.category,
+        message: created.message,
+        createdAt: created.createdAt,
+      });
+    } catch (telegramError) {
+      console.error('Telegram alert error in widget guest request:', telegramError);
+    }
 
     return NextResponse.json(
       {

@@ -1,8 +1,12 @@
 import { prisma } from '@/lib/prisma';
+import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
+import { sendTelegramAlert } from '@/lib/telegram';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_GUEST_REQUEST_MESSAGE_LENGTH = 1000;
+const MAX_GUEST_REQUEST_UNIT_LENGTH = 40;
 
 export interface HotelRoomTypeContext {
   id: string;
@@ -82,6 +86,23 @@ export type CreateBookingInquiryResult =
       guestsCount: number;
       estimatedTotal: number;
       sourceChannel: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+export type CreateGuestRequestResult =
+  | {
+      ok: true;
+      requestId: string;
+      status: string;
+      hotelId: string;
+      hotelName: string;
+      unit: string | null;
+      category: string;
+      message: string;
+      createdAt: string;
     }
   | {
       ok: false;
@@ -383,6 +404,20 @@ export async function createBookingInquiry(
     },
   });
 
+  try {
+    const phonePart = inquiry.guestPhone ? ` | Τηλ: ${inquiry.guestPhone}` : '';
+    await sendTelegramAlert({
+      id: inquiry.id,
+      title: 'Νέο Αίτημα Κράτησης',
+      hotelName: hotel.name,
+      category: `Κράτηση (${inquiry.sourceChannel})`,
+      message: `${inquiry.guestName} (${inquiry.guestEmail}${phonePart}) | ${parsedCheckin.iso} → ${parsedCheckout.iso} | ${inquiry.guestsCount} άτομα | Εκτίμηση: ${Number(inquiry.estimatedTotal)}€`,
+      createdAt: inquiry.createdAt,
+    });
+  } catch (telegramError) {
+    console.error('Telegram alert error in createBookingInquiry:', telegramError);
+  }
+
   return {
     ok: true,
     inquiryId: inquiry.id,
@@ -399,6 +434,89 @@ export async function createBookingInquiry(
     guestsCount: inquiry.guestsCount,
     estimatedTotal: Number(inquiry.estimatedTotal),
     sourceChannel: inquiry.sourceChannel,
+  };
+}
+
+/**
+ * Καταχωρίζει ένα νέο αίτημα/πρόβλημα επισκέπτη στον πίνακα `GuestRequest` με status `OPEN`
+ * και στέλνει ειδοποίηση στο Telegram (χωρίς να αποτυγχάνει αν το Telegram δεν είναι διαθέσιμο).
+ */
+export async function createGuestRequest(
+  hotelId: string,
+  category: string,
+  message: string,
+  unit?: string
+): Promise<CreateGuestRequestResult> {
+  const trimmedHotelId = typeof hotelId === 'string' ? hotelId.trim() : '';
+  const trimmedMessage = typeof message === 'string' ? message.trim() : '';
+  const rawCategory =
+    typeof category === 'string' && category.trim()
+      ? category.trim().toUpperCase()
+      : 'OTHER';
+  const rawUnit = typeof unit === 'string' ? unit.trim() : '';
+  const safeUnit = rawUnit ? rawUnit.slice(0, MAX_GUEST_REQUEST_UNIT_LENGTH) : null;
+
+  if (!trimmedHotelId) {
+    return { ok: false, error: 'Missing hotelId.' };
+  }
+  if (!(GUEST_REQUEST_CATEGORIES as readonly string[]).includes(rawCategory)) {
+    return {
+      ok: false,
+      error: `Invalid category. Allowed: ${GUEST_REQUEST_CATEGORIES.join(', ')}.`,
+    };
+  }
+  if (!trimmedMessage) {
+    return { ok: false, error: 'Message is required.' };
+  }
+  if (trimmedMessage.length > MAX_GUEST_REQUEST_MESSAGE_LENGTH) {
+    return {
+      ok: false,
+      error: `Message must be at most ${MAX_GUEST_REQUEST_MESSAGE_LENGTH} characters.`,
+    };
+  }
+
+  const hotel = await prisma.hotel.findFirst({
+    where: { id: trimmedHotelId, isActive: true },
+    select: { id: true, name: true },
+  });
+
+  if (!hotel) {
+    return { ok: false, error: 'Hotel not found or inactive.' };
+  }
+
+  const created = await prisma.guestRequest.create({
+    data: {
+      hotelId: hotel.id,
+      unit: safeUnit,
+      category: rawCategory,
+      message: trimmedMessage,
+      status: 'OPEN',
+    },
+  });
+
+  try {
+    await sendTelegramAlert({
+      id: created.id,
+      hotelName: hotel.name,
+      unit: created.unit,
+      category: created.category,
+      message: created.message,
+      createdAt: created.createdAt,
+    });
+  } catch (telegramError) {
+    console.error('Telegram alert error in createGuestRequest:', telegramError);
+  }
+
+  return {
+    ok: true,
+    requestId: created.id,
+    status: created.status,
+    hotelId: hotel.id,
+    hotelName: hotel.name,
+    unit: created.unit,
+    category: created.category,
+    message: created.message,
+    createdAt: created.createdAt.toISOString(),
   };
 }
 
@@ -491,6 +609,35 @@ export const HOTEL_CHAT_TOOLS = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'create_guest_request',
+      description:
+        'Creates an OPEN guest request / issue ticket (housekeeping, maintenance, reception, or other) in the hotel database when a staying guest reports a problem, malfunction, or service request. Ask for the room/unit number if not yet provided (optional if the guest does not know it).',
+      parameters: {
+        type: 'object',
+        properties: {
+          category: {
+            type: 'string',
+            enum: ['HOUSEKEEPING', 'MAINTENANCE', 'RECEPTION', 'OTHER'],
+            description:
+              'Category of the request: HOUSEKEEPING (cleaning, towels, amenities), MAINTENANCE (broken items, A/C, plumbing, Wi-Fi), RECEPTION (front desk, late checkout, taxi), or OTHER.',
+          },
+          message: {
+            type: 'string',
+            description: 'Clear description of the guest request or problem (max 1000 characters).',
+          },
+          unit: {
+            type: 'string',
+            description: 'Optional room or unit number/name (e.g., "101", "Villa A").',
+          },
+        },
+        required: ['category', 'message'],
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 /**
@@ -516,6 +663,7 @@ export function buildHotelSystemPrompt(hotel: HotelContext, todayIso: string): s
     '- When a guest asks about availability, room options for specific dates, or total cost, ALWAYS call `check_availability` first.',
     '- When a guest wants to proceed with a booking/inquiry, collect any missing required fields (full name, email, phone optional, check-in date, check-out date, number of guests) and verify availability/total via `check_availability` before calling `create_booking_inquiry`.',
     '- After `create_booking_inquiry` succeeds, share the exact booking reference code (`bookingCode`), note that the request is PENDING confirmation by the hotel, and provide the `bookingUrl` if available.',
+    '- When a staying guest reports a problem, malfunction, or service request (e.g., broken A/C, Wi-Fi issue, extra towels, cleaning, reception request), call `create_guest_request` with the appropriate category (`HOUSEKEEPING`, `MAINTENANCE`, `RECEPTION`, `OTHER`), a clear description, and the room/unit number if provided (ask briefly for the room number if missing, unless urgent or already stated). After it succeeds, share the exact request code (`requestId`) and assure the guest that the hotel team has been notified.',
     '- STRICT RULE: NEVER tell the guest that a confirmation email has been sent. Always state that the request has been recorded in the system with the booking reference code and that the hotel team will contact them shortly. (Μην λες ποτέ στον επισκέπτη ότι εστάλη email επιβεβαίωσης. Να αναφέρεις ότι το αίτημα καταχωρήθηκε στο σύστημα με τον κωδικό κράτησης και η ομάδα του ξενοδοχείου θα επικοινωνήσει άμεσα μαζί του.)',
     '- If a piece of information is not in the hotel data below, politely say you do not have that exact detail and offer the hotel phone/email.',
     '- Reply strictly in the same language used by the guest in their latest message (e.g., Greek, English, German, Swedish, etc.).',
