@@ -15,6 +15,7 @@ import type { AdminHotel } from '@/src/components/AdminHotelsTab';
 import { PortalRoomsTab } from '@/src/components/PortalRoomsTab';
 import { PortalWidgetTab } from '@/src/components/PortalWidgetTab';
 import { PortalRequestsTab } from '@/src/components/PortalRequestsTab';
+import { PortalNotificationsTab } from '@/src/components/PortalNotificationsTab';
 import type { GuestRequestDTO, GuestRequestStatus } from '@/lib/guestRequestTypes';
 
 export default function OwnerPortalPage() {
@@ -29,7 +30,7 @@ export default function OwnerPortalPage() {
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
   const [requests, setRequests] = useState<GuestRequestDTO[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
-  const [activeTab, setActiveTab] = useState<'bookings' | 'requests' | 'rooms' | 'widget'>('bookings');
+  const [activeTab, setActiveTab] = useState<'bookings' | 'requests' | 'rooms' | 'widget' | 'notifications'>('bookings');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const [loginEmail, setLoginEmail] = useState('');
@@ -423,6 +424,17 @@ export default function OwnerPortalPage() {
         >
           🧩 Widget
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('notifications')}
+          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+            activeTab === 'notifications'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+        >
+          🔔 Ειδοποιήσεις
+        </button>
       </div>
 
       <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
@@ -457,6 +469,17 @@ export default function OwnerPortalPage() {
 
         {activeTab === 'widget' && (
           <PortalWidgetTab hotel={selectedHotel} onToast={showToast} />
+        )}
+
+        {activeTab === 'notifications' && (
+          <PortalNotificationsTab
+            hotel={selectedHotel}
+            idToken={idToken}
+            onSaved={async () => {
+              await fetchMe(idToken);
+            }}
+            onToast={showToast}
+          />
         )}
       </main>
     </div>

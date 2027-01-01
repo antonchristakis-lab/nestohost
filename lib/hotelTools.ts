@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
-import { sendTelegramAlert } from '@/lib/telegram';
+import { sendHotelierAlert } from '@/lib/notifications';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -382,7 +382,14 @@ export async function createBookingInquiry(
 
   const hotel = await prisma.hotel.findFirst({
     where: { id: trimmedHotelId, isActive: true },
-    select: { id: true, name: true, bookingUrl: true },
+    select: {
+      id: true,
+      name: true,
+      bookingUrl: true,
+      notificationChannel: true,
+      telegramChatId: true,
+      whatsappPhone: true,
+    },
   });
 
   if (!hotel) {
@@ -406,7 +413,7 @@ export async function createBookingInquiry(
 
   try {
     const phonePart = inquiry.guestPhone ? ` | Τηλ: ${inquiry.guestPhone}` : '';
-    await sendTelegramAlert({
+    await sendHotelierAlert(hotel, {
       id: inquiry.id,
       title: 'Νέο Αίτημα Κράτησης',
       hotelName: hotel.name,
@@ -414,8 +421,8 @@ export async function createBookingInquiry(
       message: `${inquiry.guestName} (${inquiry.guestEmail}${phonePart}) | ${parsedCheckin.iso} → ${parsedCheckout.iso} | ${inquiry.guestsCount} άτομα | Εκτίμηση: ${Number(inquiry.estimatedTotal)}€`,
       createdAt: inquiry.createdAt,
     });
-  } catch (telegramError) {
-    console.error('Telegram alert error in createBookingInquiry:', telegramError);
+  } catch (alertError) {
+    console.error('Hotelier alert error in createBookingInquiry:', alertError);
   }
 
   return {
@@ -439,7 +446,7 @@ export async function createBookingInquiry(
 
 /**
  * Καταχωρίζει ένα νέο αίτημα/πρόβλημα επισκέπτη στον πίνακα `GuestRequest` με status `OPEN`
- * και στέλνει ειδοποίηση στο Telegram (χωρίς να αποτυγχάνει αν το Telegram δεν είναι διαθέσιμο).
+ * και στέλνει ειδοποίηση στον ξενοδόχο μέσω του επιλεγμένου καναλιού (Telegram / WhatsApp / Και τα δύο).
  */
 export async function createGuestRequest(
   hotelId: string,
@@ -477,7 +484,13 @@ export async function createGuestRequest(
 
   const hotel = await prisma.hotel.findFirst({
     where: { id: trimmedHotelId, isActive: true },
-    select: { id: true, name: true },
+    select: {
+      id: true,
+      name: true,
+      notificationChannel: true,
+      telegramChatId: true,
+      whatsappPhone: true,
+    },
   });
 
   if (!hotel) {
@@ -495,7 +508,7 @@ export async function createGuestRequest(
   });
 
   try {
-    await sendTelegramAlert({
+    await sendHotelierAlert(hotel, {
       id: created.id,
       hotelName: hotel.name,
       unit: created.unit,
@@ -503,8 +516,8 @@ export async function createGuestRequest(
       message: created.message,
       createdAt: created.createdAt,
     });
-  } catch (telegramError) {
-    console.error('Telegram alert error in createGuestRequest:', telegramError);
+  } catch (alertError) {
+    console.error('Hotelier alert error in createGuestRequest:', alertError);
   }
 
   return {

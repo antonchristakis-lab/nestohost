@@ -22,8 +22,11 @@ model Hotel {
   checkoutTime       String
   amenities          String[]
   cancellationPolicy String
-  bookingUrl         String?
-  isActive           Boolean          @default(true)
+  bookingUrl          String?
+  notificationChannel String           @default("TELEGRAM")
+  telegramChatId      String?
+  whatsappPhone       String?
+  isActive            Boolean          @default(true)
   createdAt          DateTime         @default(now())
 
   roomTypes          RoomType[]

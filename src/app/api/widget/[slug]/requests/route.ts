@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
-import { sendTelegramAlert } from '@/lib/telegram';
+import { sendHotelierAlert } from '@/lib/notifications';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -98,7 +98,14 @@ export async function POST(
 
     const hotel = await prisma.hotel.findFirst({
       where: { slug, isActive: true },
-      select: { id: true, name: true, slug: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        notificationChannel: true,
+        telegramChatId: true,
+        whatsappPhone: true,
+      },
     });
     if (!hotel) {
       return NextResponse.json(
@@ -118,7 +125,7 @@ export async function POST(
     });
 
     try {
-      await sendTelegramAlert({
+      await sendHotelierAlert(hotel, {
         id: created.id,
         hotelName: hotel.name,
         unit: created.unit,
@@ -126,8 +133,8 @@ export async function POST(
         message: created.message,
         createdAt: created.createdAt,
       });
-    } catch (telegramError) {
-      console.error('Telegram alert error in widget guest request:', telegramError);
+    } catch (alertError) {
+      console.error('Hotelier alert error in widget guest request:', alertError);
     }
 
     return NextResponse.json(

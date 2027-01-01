@@ -2,11 +2,15 @@
 
 import { useState } from 'react';
 import type { HotelDTO, HotelRoomTypeDTO } from '@/lib/hotelTypes';
+import type { NotificationChannel } from '@/lib/notificationTypes';
 import { AdminHotelOwnersSection } from './AdminHotelOwnersSection';
 
 export interface AdminHotel extends HotelDTO {
   createdAt: string;
   bookingsCount: number;
+  notificationChannel: NotificationChannel;
+  telegramChatId: string | null;
+  whatsappPhone: string | null;
 }
 
 interface HotelFormState {

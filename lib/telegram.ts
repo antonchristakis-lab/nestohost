@@ -76,13 +76,16 @@ export function formatTelegramAlertMessage(request: TelegramAlertPayload): strin
  * Στέλνει ειδοποίηση μέσω του Telegram Bot API (`parse_mode: 'HTML'`).
  * Δεν πετάει εξαίρεση σε αποτυχία ώστε να μην επηρεάζεται η ροή προς τον πελάτη.
  */
-export async function sendTelegramAlert(request: TelegramAlertPayload): Promise<boolean> {
+export async function sendTelegramAlert(
+  request: TelegramAlertPayload,
+  chatIdOverride?: string | null
+): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
-  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+  const chatId = chatIdOverride?.trim() || process.env.TELEGRAM_CHAT_ID?.trim();
 
   if (!token || !chatId) {
     console.warn(
-      'Telegram alert skipped: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured.'
+      'Telegram alert skipped: TELEGRAM_BOT_TOKEN or chat ID (hotel/env TELEGRAM_CHAT_ID) is not configured.'
     );
     return false;
   }
