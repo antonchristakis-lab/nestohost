@@ -92,6 +92,9 @@ export interface PortalStrings {
   openPreview: string;
   embedTitle: string;
   buttonColor: string;
+  saveColorBtn: string;
+  colorSavedToast: string;
+  colorSaveError: string;
   embedHint: string;
   copyEmbed: string;
   qrTitle: string;
@@ -105,6 +108,8 @@ export interface PortalStrings {
   preparingPng: string;
   qrHint: string;
   qrDownloadedToast: string;
+  qrDownloadError: string;
+  copyError: string;
   // Notifications & language tab
   notifTitle: (hotelName: string) => string;
   notifSubtitle: string;

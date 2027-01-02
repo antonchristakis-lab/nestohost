@@ -7,7 +7,10 @@ import {
   parseAmenitiesInput,
   serializeAdminHotel,
 } from '@/lib/adminHotelHelpers';
+import { DEFAULT_PRIMARY_COLOR, isValidHexColor, normalizeHexColor } from '@/lib/hotelTypes';
+import { isLocale, normalizeLocale } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
+import { generateMultiLanguageTranslations } from '@/lib/translate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -68,6 +71,29 @@ export async function POST(req: NextRequest) {
     const cancellationPolicy =
       typeof body.cancellationPolicy === 'string' ? body.cancellationPolicy.trim() : '';
     const isActive = typeof body.isActive === 'boolean' ? body.isActive : true;
+    const defaultLanguage =
+      body.defaultLanguage !== undefined
+        ? isLocale(body.defaultLanguage)
+          ? body.defaultLanguage.trim().toLowerCase()
+          : null
+        : 'en';
+    if (defaultLanguage === null) {
+      return NextResponse.json(
+        { error: 'Invalid defaultLanguage. Allowed: el, en, de, it, es, pt, fr, hr, sr.' },
+        { status: 400 }
+      );
+    }
+
+    let primaryColor = DEFAULT_PRIMARY_COLOR;
+    if (body.primaryColor !== undefined && body.primaryColor !== null && body.primaryColor !== '') {
+      if (!isValidHexColor(body.primaryColor)) {
+        return NextResponse.json(
+          { error: 'primaryColor must be a valid hex color (e.g. #2563eb).' },
+          { status: 400 }
+        );
+      }
+      primaryColor = normalizeHexColor(body.primaryColor);
+    }
 
     const amenities =
       body.amenities === undefined ? [] : parseAmenitiesInput(body.amenities);
@@ -116,6 +142,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const translations = await generateMultiLanguageTranslations(
+      {
+        description,
+        amenities,
+        cancellationPolicy,
+      },
+      normalizeLocale(defaultLanguage, 'en')
+    );
+
     const created = await prisma.hotel.create({
       data: {
         name,
@@ -129,6 +164,9 @@ export async function POST(req: NextRequest) {
         amenities,
         cancellationPolicy,
         bookingUrl,
+        defaultLanguage: normalizeLocale(defaultLanguage, 'en'),
+        primaryColor,
+        translations: translations as unknown as Prisma.InputJsonValue,
         isActive,
       },
       include: {

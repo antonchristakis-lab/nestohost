@@ -351,7 +351,7 @@ export const HOTEL_UI_STRINGS: Record<Locale, HotelUiStrings> = {
     send: 'Senden',
     typing: 'Assistent prüft...',
     welcome: (h) =>
-      `Willkommen im ${h.name}! Ich bin Ihr digitaler Buchungsassistent. Ich prüfe Live-Verfügbarkeiten und Preise, informiere über Check-in (${h.checkinTime}), Check-out (${h.checkoutTime}), Ausstattung und Stornierungsbedingungen oder erstelle eine Buchungsanfrage.`,
+      `Willkommen im ${h.name}! Ich bin Ihr digitaler Buchungsassistent. Ich prüfe Live-Verfügbarkeiten und Preise, informiere über Check-in (${h.checkinTime}), Check-out (${h.checkoutTime}), Ausstattung und Stornierungsbedingungen oder erstelle eine Buchungsanfrage. Wie kann ich Ihnen helfen?`,
     quotaLabel: (r, l) => (l >= 999999 ? 'Unbegrenzt' : `${r}/${l} Nachrichten`),
     toolAvailability: 'Live-Verfügbarkeit geprüft',
     toolBooking: 'Buchungsanfrage erstellt',
@@ -360,6 +360,7 @@ export const HOTEL_UI_STRINGS: Record<Locale, HotelUiStrings> = {
       'Welche Ausstattung bieten Sie?',
       'Wie sind die Stornierungsbedingungen?',
       'Gibt es freie Zimmer für 2 Gäste vom 15.–18. Juli?',
+      'Wie sind die Check-in- und Check-out-Zeiten?',
     ],
     clearConfirm: 'Neues Gespräch starten und Verlauf löschen?',
     errorGeneric: 'Kommunikationsfehler. Bitte erneut versuchen.',

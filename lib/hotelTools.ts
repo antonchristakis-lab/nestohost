@@ -1,6 +1,13 @@
 import { prisma } from '@/lib/prisma';
 import { ALERT_STRINGS } from '@/lib/alertStrings';
 import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
+import {
+  normalizeHexColor,
+  resolveHotelFields,
+  resolveRoomTypeFields,
+  type HotelTranslationsMap,
+  type RoomTypeTranslationsMap,
+} from '@/lib/hotelTypes';
 import { LOCALE_ENGLISH_NAMES, normalizeLocale, type Locale } from '@/lib/i18n';
 import { sendHotelierAlert } from '@/lib/notifications';
 import { translateTextToHotelLanguage } from '@/lib/translate';
@@ -19,6 +26,7 @@ export interface HotelRoomTypeContext {
   totalRooms: number;
   basePricePerNight: number;
   currency: string;
+  translations?: RoomTypeTranslationsMap | null;
 }
 
 export interface HotelContext {
@@ -35,6 +43,8 @@ export interface HotelContext {
   cancellationPolicy: string;
   bookingUrl: string | null;
   defaultLanguage: Locale;
+  primaryColor: string;
+  translations?: HotelTranslationsMap | null;
   isActive: boolean;
   totalRooms: number;
   roomTypes: HotelRoomTypeContext[];
@@ -158,6 +168,8 @@ function mapHotelRecord(hotel: {
   cancellationPolicy: string;
   bookingUrl: string | null;
   defaultLanguage?: string | null;
+  primaryColor?: string | null;
+  translations?: unknown;
   isActive: boolean;
   roomTypes: Array<{
     id: string;
@@ -167,6 +179,7 @@ function mapHotelRecord(hotel: {
     totalRooms: number;
     basePricePerNight: { toString(): string } | number;
     currency: string;
+    translations?: unknown;
   }>;
 }): HotelContext {
   const roomTypes: HotelRoomTypeContext[] = hotel.roomTypes.map((rt) => ({
@@ -177,6 +190,10 @@ function mapHotelRecord(hotel: {
     totalRooms: rt.totalRooms,
     basePricePerNight: Number(rt.basePricePerNight),
     currency: rt.currency,
+    translations:
+      rt.translations && typeof rt.translations === 'object' && !Array.isArray(rt.translations)
+        ? (rt.translations as RoomTypeTranslationsMap)
+        : null,
   }));
 
   return {
@@ -193,6 +210,13 @@ function mapHotelRecord(hotel: {
     cancellationPolicy: hotel.cancellationPolicy,
     bookingUrl: hotel.bookingUrl,
     defaultLanguage: normalizeLocale(hotel.defaultLanguage, 'en'),
+    primaryColor: normalizeHexColor(hotel.primaryColor),
+    translations:
+      hotel.translations &&
+      typeof hotel.translations === 'object' &&
+      !Array.isArray(hotel.translations)
+        ? (hotel.translations as HotelTranslationsMap)
+        : null,
     isActive: hotel.isActive,
     totalRooms: roomTypes.reduce((sum, rt) => sum + rt.totalRooms, 0),
     roomTypes,
@@ -676,15 +700,22 @@ export function buildHotelSystemPrompt(
   todayIso: string,
   guestLocale?: Locale
 ): string {
+  const effectiveGuestLocale = guestLocale ?? hotel.defaultLanguage;
+  const localizedHotel = resolveHotelFields(hotel, effectiveGuestLocale);
+
   const roomLines = hotel.roomTypes
-    .map(
-      (rt) =>
-        `- ${rt.name}: up to ${rt.maxGuests} guests, ${rt.totalRooms} rooms, base rate ${rt.basePricePerNight} ${rt.currency}/night. ${rt.description}`
-    )
+    .map((rt) => {
+      const localizedRoom = resolveRoomTypeFields(rt, effectiveGuestLocale);
+      const displayName =
+        localizedRoom.name.toLowerCase() !== rt.name.toLowerCase()
+          ? `${localizedRoom.name} (${rt.name})`
+          : rt.name;
+      return `- ${displayName}: up to ${rt.maxGuests} guests, ${rt.totalRooms} rooms, base rate ${rt.basePricePerNight} ${rt.currency}/night. ${localizedRoom.description}`;
+    })
     .join('\n');
 
   const amenitiesText =
-    hotel.amenities.length > 0 ? hotel.amenities.join(', ') : 'Not specified.';
+    localizedHotel.amenities.length > 0 ? localizedHotel.amenities.join(', ') : 'Not specified.';
   const fallbackLangName = guestLocale ? LOCALE_ENGLISH_NAMES[guestLocale] : 'English';
   const hotelLangName = LOCALE_ENGLISH_NAMES[normalizeLocale(hotel.defaultLanguage, 'en')];
 
@@ -707,14 +738,14 @@ export function buildHotelSystemPrompt(
     '',
     'VERIFIED HOTEL INFORMATION:',
     `- Name: ${hotel.name}`,
-    `- Description: ${hotel.description}`,
+    `- Description: ${localizedHotel.description}`,
     `- Address: ${hotel.address}`,
     `- Phone: ${hotel.phone}`,
     `- Email: ${hotel.email}`,
     `- Check-in Time: ${hotel.checkinTime}`,
     `- Check-out Time: ${hotel.checkoutTime}`,
     `- Amenities: ${amenitiesText}`,
-    `- Cancellation Policy: ${hotel.cancellationPolicy}`,
+    `- Cancellation Policy: ${localizedHotel.cancellationPolicy}`,
     `- Direct Booking URL: ${hotel.bookingUrl ?? 'N/A'}`,
     `- Total Rooms: ${hotel.totalRooms}`,
     '',

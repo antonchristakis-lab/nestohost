@@ -517,6 +517,10 @@ export default function OwnerPortalPage() {
         {activeTab === 'widget' && (
           <PortalWidgetTab
             hotel={selectedHotel}
+            idToken={idToken}
+            onSaved={async () => {
+              await fetchMe(idToken);
+            }}
             onToast={showToast}
             locale={portalLocale}
           />

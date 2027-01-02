@@ -6,12 +6,14 @@ import {
   GUEST_REQUEST_CATEGORY_LABELS_BY_LOCALE,
   type GuestRequestCategory,
 } from '@/lib/guestRequestTypes';
+import { getContrastTextColor, normalizeHexColor } from '@/lib/hotelTypes';
 import type { Locale } from '@/lib/i18n';
 
 interface Props {
   hotelSlug: string;
   unit?: string;
   language: Locale;
+  accentColor?: string;
 }
 
 const STRINGS: Record<
@@ -159,8 +161,10 @@ const STRINGS: Record<
   },
 };
 
-export function GuestRequestButton({ hotelSlug, unit, language }: Props) {
+export function GuestRequestButton({ hotelSlug, unit, language, accentColor }: Props) {
   const t = STRINGS[language];
+  const brandColor = normalizeHexColor(accentColor);
+  const contrastText = getContrastTextColor(brandColor);
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<GuestRequestCategory>('HOUSEKEEPING');
   const [unitInput, setUnitInput] = useState(unit ?? '');
@@ -211,7 +215,12 @@ export function GuestRequestButton({ hotelSlug, unit, language }: Props) {
       <button
         type="button"
         onClick={handleOpen}
-        className="text-xs px-3 py-1.5 rounded-lg border border-accent/40 bg-accent/15 text-rose-200 hover:bg-accent/25 transition-colors whitespace-nowrap"
+        className="text-xs px-3 py-1.5 rounded-lg border font-medium hover:opacity-90 transition-opacity whitespace-nowrap"
+        style={{
+          backgroundColor: `${brandColor}24`,
+          borderColor: `${brandColor}66`,
+          color: '#f8fafc',
+        }}
       >
         {t.trigger}
       </button>
@@ -310,7 +319,8 @@ export function GuestRequestButton({ hotelSlug, unit, language }: Props) {
                   <button
                     type="submit"
                     disabled={isSending || !message.trim()}
-                    className="px-4 py-2 rounded-lg bg-white text-[#0B0B0F] text-xs font-bold hover:bg-gray-200 disabled:opacity-50"
+                    className="px-4 py-2 rounded-lg text-xs font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
+                    style={{ backgroundColor: brandColor, color: contrastText }}
                   >
                     {isSending ? t.sending : t.submit}
                   </button>

@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, User as FirebaseUser } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import Link from 'next/link';
+import LanguageDropdown from '@/components/LanguageDropdown';
+import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/i18n';
 import { AdminBookingsTab, type AdminBookingInquiry } from '@/src/components/AdminBookingsTab';
 import { AdminHotelsTab, type AdminHotel } from '@/src/components/AdminHotelsTab';
 
@@ -29,7 +31,28 @@ export default function AdminPanel() {
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState(false);
   const [activeTab, setActiveTab] = useState<'bookings' | 'hotels' | 'users'>('bookings');
+  const [adminLocale, setAdminLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [bookings, setBookings] = useState<AdminBookingInquiry[]>([]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('nestohost_admin_locale');
+      if (saved && isLocale(saved)) {
+        setAdminLocale(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleSelectAdminLocale = (next: Locale) => {
+    setAdminLocale(next);
+    try {
+      window.localStorage.setItem('nestohost_admin_locale', next);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [isLoadingBookings, setIsLoadingBookings] = useState(false);
   const [hotels, setHotels] = useState<AdminHotel[]>([]);
   const [isLoadingHotels, setIsLoadingHotels] = useState(false);
@@ -323,19 +346,25 @@ export default function AdminPanel() {
         </div>
       )}
 
-      <header className="bg-dark-card border-b border-dark-border px-6 py-4 flex items-center justify-between">
+      <header className="bg-dark-card border-b border-dark-border px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <h1 className="text-lg font-bold">🛡️ Admin Panel • Διαχείριση Συστήματος</h1>
           <span className="text-xs bg-accent/20 text-accent px-2.5 py-1 rounded-full border border-accent/30">
             Admin: {firebaseUser.email}
           </span>
         </div>
-        <Link
-          href="/"
-          className="text-xs px-3 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary hover:border-accent transition-colors"
-        >
-          ← Επιστροφή στο Chat
-        </Link>
+        <div className="flex items-center gap-3">
+          <LanguageDropdown
+            language={adminLocale}
+            onSelectLanguage={handleSelectAdminLocale}
+          />
+          <Link
+            href="/"
+            className="text-xs px-3 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary hover:border-accent transition-colors"
+          >
+            ← Επιστροφή στο Chat
+          </Link>
+        </div>
       </header>
 
       {/* Tabs */}

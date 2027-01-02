@@ -1,15 +1,27 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isLocale, normalizeLocale } from '@/lib/i18n';
+import {
+  normalizeHexColor,
+  resolveHotelFields,
+  resolveRoomTypeFields,
+  type HotelTranslationsMap,
+  type RoomTypeTranslationsMap,
+} from '@/lib/hotelTypes';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
  * `GET /api/hotels`: Επιστρέφει όλα τα ενεργά ξενοδοχεία από την PostgreSQL
- * μαζί με τους τύπους δωματίων τους, το σύνολο δωματίων και την ελάχιστη τιμή ανά βράδυ.
+ * μαζί με τους τύπους δωματίων, `primaryColor`, `translations` και προαιρετικά
+ * μεταφρασμένα πεδία αν δοθεί `?lang=...`.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const rawLang = req.nextUrl.searchParams.get('lang')?.trim();
+    const requestedLocale = rawLang && isLocale(rawLang) ? rawLang : null;
+
     const hotels = await prisma.hotel.findMany({
       where: { isActive: true },
       include: {
@@ -21,15 +33,33 @@ export async function GET() {
     });
 
     const formatted = hotels.map((hotel) => {
-      const roomTypes = hotel.roomTypes.map((rt) => ({
-        id: rt.id,
-        name: rt.name,
-        description: rt.description,
-        maxGuests: rt.maxGuests,
-        totalRooms: rt.totalRooms,
-        basePricePerNight: Number(rt.basePricePerNight),
-        currency: rt.currency,
-      }));
+      const targetLocale = requestedLocale ?? normalizeLocale(hotel.defaultLanguage, 'en');
+      const localizedHotel = requestedLocale
+        ? resolveHotelFields(hotel, targetLocale)
+        : {
+            description: hotel.description,
+            amenities: hotel.amenities,
+            cancellationPolicy: hotel.cancellationPolicy,
+          };
+
+      const roomTypes = hotel.roomTypes.map((rt) => {
+        const localizedRoom = requestedLocale
+          ? resolveRoomTypeFields(rt, targetLocale)
+          : { name: rt.name, description: rt.description };
+        return {
+          id: rt.id,
+          name: localizedRoom.name,
+          description: localizedRoom.description,
+          maxGuests: rt.maxGuests,
+          totalRooms: rt.totalRooms,
+          basePricePerNight: Number(rt.basePricePerNight),
+          currency: rt.currency,
+          translations:
+            rt.translations && typeof rt.translations === 'object' && !Array.isArray(rt.translations)
+              ? (rt.translations as RoomTypeTranslationsMap)
+              : null,
+        };
+      });
 
       const totalRooms = roomTypes.reduce((sum, rt) => sum + rt.totalRooms, 0);
       const minPricePerNight =
@@ -42,15 +72,23 @@ export async function GET() {
         id: hotel.id,
         name: hotel.name,
         slug: hotel.slug,
-        description: hotel.description,
+        description: localizedHotel.description,
         address: hotel.address,
         phone: hotel.phone,
         email: hotel.email,
         checkinTime: hotel.checkinTime,
         checkoutTime: hotel.checkoutTime,
-        amenities: hotel.amenities,
-        cancellationPolicy: hotel.cancellationPolicy,
+        amenities: localizedHotel.amenities,
+        cancellationPolicy: localizedHotel.cancellationPolicy,
         bookingUrl: hotel.bookingUrl,
+        defaultLanguage: normalizeLocale(hotel.defaultLanguage, 'en'),
+        primaryColor: normalizeHexColor(hotel.primaryColor),
+        translations:
+          hotel.translations &&
+          typeof hotel.translations === 'object' &&
+          !Array.isArray(hotel.translations)
+            ? (hotel.translations as HotelTranslationsMap)
+            : null,
         isActive: hotel.isActive,
         totalRooms,
         minPricePerNight,

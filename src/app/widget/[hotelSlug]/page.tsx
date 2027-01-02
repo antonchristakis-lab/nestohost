@@ -2,7 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getHotelContext } from '@/lib/hotelTools';
 import { WidgetChatClient } from '@/src/components/WidgetChatClient';
-import type { HotelDTO } from '@/lib/hotelTypes';
+import { isLocale } from '@/lib/i18n';
+import {
+  normalizeHexColor,
+  resolveHotelFields,
+  resolveRoomTypeFields,
+  type HotelDTO,
+} from '@/lib/hotelTypes';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,30 +65,43 @@ export default async function HotelWidgetPage({ params, searchParams }: WidgetPa
       ? Math.min(...hotelContext.roomTypes.map((rt) => rt.basePricePerNight))
       : null;
 
+  const initialLang =
+    searchParams?.lang && isLocale(searchParams.lang)
+      ? searchParams.lang
+      : hotelContext.defaultLanguage;
+  const localizedHotel = resolveHotelFields(hotelContext, initialLang);
+
   const hotelDto: HotelDTO = {
     id: hotelContext.id,
     name: hotelContext.name,
     slug: hotelContext.slug,
-    description: hotelContext.description,
+    description: localizedHotel.description,
     address: hotelContext.address,
     phone: hotelContext.phone,
     email: hotelContext.email,
     checkinTime: hotelContext.checkinTime,
     checkoutTime: hotelContext.checkoutTime,
-    amenities: hotelContext.amenities,
-    cancellationPolicy: hotelContext.cancellationPolicy,
+    amenities: localizedHotel.amenities,
+    cancellationPolicy: localizedHotel.cancellationPolicy,
     bookingUrl: hotelContext.bookingUrl,
+    defaultLanguage: hotelContext.defaultLanguage,
+    primaryColor: normalizeHexColor(hotelContext.primaryColor),
+    translations: hotelContext.translations ?? null,
     isActive: hotelContext.isActive,
     totalRooms: hotelContext.totalRooms,
     minPricePerNight,
     currency: hotelContext.roomTypes[0]?.currency ?? 'EUR',
-    roomTypes: hotelContext.roomTypes,
+    roomTypes: hotelContext.roomTypes.map((rt) => ({
+      ...rt,
+      ...resolveRoomTypeFields(rt, initialLang),
+      translations: rt.translations ?? null,
+    })),
   };
 
   return (
     <WidgetChatClient
       hotel={hotelDto}
-      initialLang={searchParams?.lang || hotelContext.defaultLanguage}
+      initialLang={initialLang}
       unit={unit}
     />
   );

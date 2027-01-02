@@ -2,12 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
+import { isValidHexColor, normalizeHexColor } from '@/lib/hotelTypes';
 import type { Locale } from '@/lib/i18n';
 import { PORTAL_STRINGS } from '@/lib/portalI18n';
 import type { AdminHotel } from './AdminHotelsTab';
 
 interface Props {
   hotel: AdminHotel;
+  idToken?: string;
+  onSaved?: () => Promise<void>;
   onToast: (msg: string) => void;
   locale?: Locale;
 }
@@ -20,10 +23,11 @@ function sanitizeFileSegment(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function PortalWidgetTab({ hotel, onToast, locale = 'en' }: Props) {
+export function PortalWidgetTab({ hotel, idToken, onSaved, onToast, locale = 'en' }: Props) {
   const t = PORTAL_STRINGS[locale];
   const [origin, setOrigin] = useState('');
-  const [accentColor, setAccentColor] = useState('#9D174D');
+  const [accentColor, setAccentColor] = useState(() => normalizeHexColor(hotel.primaryColor));
+  const [isSavingColor, setIsSavingColor] = useState(false);
   const [unit, setUnit] = useState('');
   const [qrPreviewDataUrl, setQrPreviewDataUrl] = useState<string>('');
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
@@ -33,6 +37,41 @@ export function PortalWidgetTab({ hotel, onToast, locale = 'en' }: Props) {
   useEffect(() => {
     setOrigin(window.location.origin);
   }, []);
+
+  useEffect(() => {
+    setAccentColor(normalizeHexColor(hotel.primaryColor));
+  }, [hotel.id, hotel.primaryColor]);
+
+  const handleSavePrimaryColor = async () => {
+    if (!idToken) return;
+    if (!isValidHexColor(accentColor)) {
+      onToast(t.colorSaveError);
+      return;
+    }
+    setIsSavingColor(true);
+    try {
+      const res = await fetch(
+        `/api/portal/hotels/${encodeURIComponent(hotel.id)}/branding`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + idToken,
+          },
+          body: JSON.stringify({ primaryColor: normalizeHexColor(accentColor) }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || t.colorSaveError);
+      setAccentColor(normalizeHexColor(data?.hotel?.primaryColor ?? accentColor));
+      onToast(t.colorSavedToast);
+      if (onSaved) await onSaved();
+    } catch (err: any) {
+      onToast(err?.message || t.colorSaveError);
+    } finally {
+      setIsSavingColor(false);
+    }
+  };
 
   const widgetPath = `/widget/${encodeURIComponent(hotel.slug)}`;
   const fullWidgetUrl = origin ? `${origin}${widgetPath}` : widgetPath;
@@ -89,7 +128,7 @@ export function PortalWidgetTab({ hotel, onToast, locale = 'en' }: Props) {
       onToast(t.qrDownloadedToast);
     } catch (err) {
       console.error('QR download failed:', err);
-      onToast('Αποτυχία δημιουργίας αρχείου PNG.');
+      onToast(t.qrDownloadError);
     } finally {
       setIsDownloadingQr(false);
     }
@@ -102,7 +141,7 @@ export function PortalWidgetTab({ hotel, onToast, locale = 'en' }: Props) {
       onToast(t.copied);
       setTimeout(() => setCopied(null), 2000);
     } catch {
-      onToast('Αποτυχία αυτόματης αντιγραφής — αντιγράψτε το κείμενο χειροκίνητα.');
+      onToast(t.copyError);
     }
   };
 
@@ -167,16 +206,28 @@ export function PortalWidgetTab({ hotel, onToast, locale = 'en' }: Props) {
       <div className="bg-dark-card border border-dark-border rounded-xl p-6 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-bold text-text-primary">{t.embedTitle}</h3>
-          <label className="flex items-center gap-2 text-xs text-text-muted">
-            <span>{t.buttonColor}</span>
-            <input
-              type="color"
-              value={accentColor}
-              onChange={(e) => setAccentColor(e.target.value)}
-              className="w-7 h-7 rounded border border-dark-border bg-dark-bg cursor-pointer"
-            />
-            <span className="font-mono text-text-primary">{accentColor}</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-xs text-text-muted">
+              <span>{t.buttonColor}</span>
+              <input
+                type="color"
+                value={normalizeHexColor(accentColor)}
+                onChange={(e) => setAccentColor(e.target.value)}
+                className="w-7 h-7 rounded border border-dark-border bg-dark-bg cursor-pointer"
+              />
+              <span className="font-mono text-text-primary">{normalizeHexColor(accentColor)}</span>
+            </label>
+            {idToken && (
+              <button
+                type="button"
+                disabled={isSavingColor}
+                onClick={() => void handleSavePrimaryColor()}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-dark-border bg-dark-bg text-text-primary hover:border-accent disabled:opacity-50 transition-colors"
+              >
+                {isSavingColor ? t.saving : t.saveColorBtn}
+              </button>
+            )}
+          </div>
         </div>
 
         <pre className="bg-dark-bg border border-dark-border rounded-xl p-4 text-xs font-mono text-emerald-300 overflow-x-auto whitespace-pre-wrap break-all">

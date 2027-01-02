@@ -1,8 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import type { HotelDTO, HotelRoomTypeDTO } from '@/lib/hotelTypes';
-import type { Locale } from '@/lib/i18n';
+import {
+  DEFAULT_PRIMARY_COLOR,
+  normalizeHexColor,
+  type HotelDTO,
+  type HotelRoomTypeDTO,
+} from '@/lib/hotelTypes';
+import {
+  LOCALE_FLAGS,
+  LOCALE_NAMES,
+  SUPPORTED_LOCALES,
+  type Locale,
+} from '@/lib/i18n';
 import type { NotificationChannel } from '@/lib/notificationTypes';
 import { AdminHotelOwnersSection } from './AdminHotelOwnersSection';
 
@@ -10,6 +20,7 @@ export interface AdminHotel extends HotelDTO {
   createdAt: string;
   bookingsCount: number;
   defaultLanguage: Locale;
+  primaryColor: string;
   notificationChannel: NotificationChannel;
   telegramChatId: string | null;
   whatsappPhone: string | null;
@@ -27,6 +38,8 @@ interface HotelFormState {
   amenities: string;
   cancellationPolicy: string;
   bookingUrl: string;
+  defaultLanguage: Locale;
+  primaryColor: string;
   isActive: boolean;
 }
 
@@ -59,6 +72,8 @@ const EMPTY_HOTEL_FORM: HotelFormState = {
   amenities: '',
   cancellationPolicy: '',
   bookingUrl: '',
+  defaultLanguage: 'en',
+  primaryColor: DEFAULT_PRIMARY_COLOR,
   isActive: true,
 };
 
@@ -126,6 +141,8 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
       amenities: hotel.amenities.join(', '),
       cancellationPolicy: hotel.cancellationPolicy,
       bookingUrl: hotel.bookingUrl ?? '',
+      defaultLanguage: hotel.defaultLanguage ?? 'en',
+      primaryColor: normalizeHexColor(hotel.primaryColor),
       isActive: hotel.isActive,
     });
     setSlugTouched(true);
@@ -161,6 +178,8 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
         .filter(Boolean),
       cancellationPolicy: hotelForm.cancellationPolicy.trim(),
       bookingUrl: hotelForm.bookingUrl.trim() || null,
+      defaultLanguage: hotelForm.defaultLanguage,
+      primaryColor: normalizeHexColor(hotelForm.primaryColor),
       isActive: hotelForm.isActive,
     };
 
@@ -596,6 +615,57 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
               />
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className={labelClass}>Βασική Γλώσσα Περιεχομένου (source language)</label>
+                <select
+                  value={hotelForm.defaultLanguage}
+                  onChange={(e) =>
+                    setHotelForm((prev) => ({
+                      ...prev,
+                      defaultLanguage: e.target.value as Locale,
+                    }))
+                  }
+                  className={inputClass}
+                >
+                  {SUPPORTED_LOCALES.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {LOCALE_FLAGS[loc]} {LOCALE_NAMES[loc]} ({loc.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-text-muted mt-1">
+                  Κατά την αποθήκευση μεταφράζονται αυτόματα περιγραφή, παροχές και πολιτική ακύρωσης και στις 9 γλώσσες.
+                </p>
+              </div>
+              <div>
+                <label className={labelClass}>Χρώμα Brand / Widget (primaryColor)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={normalizeHexColor(hotelForm.primaryColor)}
+                    onChange={(e) =>
+                      setHotelForm((prev) => ({ ...prev, primaryColor: e.target.value }))
+                    }
+                    className="w-10 h-10 rounded-lg border border-dark-border bg-dark-bg cursor-pointer shrink-0"
+                  />
+                  <input
+                    type="text"
+                    value={hotelForm.primaryColor}
+                    onChange={(e) =>
+                      setHotelForm((prev) => ({ ...prev, primaryColor: e.target.value }))
+                    }
+                    placeholder="#2563eb"
+                    pattern="^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"
+                    className={`${inputClass} font-mono`}
+                  />
+                </div>
+                <p className="text-[10px] text-text-muted mt-1">
+                  Εφαρμόζεται στο header, στα κουμπιά και στα user bubbles του Widget & Chat.
+                </p>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
               <label className="flex items-center gap-2 text-sm text-text-primary cursor-pointer">
                 <input
@@ -664,6 +734,11 @@ export function AdminHotelsTab({ hotels, isLoading, idToken, onRefresh, onToast 
                 <div className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="w-3 h-3 rounded-full border border-white/20 shrink-0"
+                        style={{ backgroundColor: normalizeHexColor(hotel.primaryColor) }}
+                        title={`Brand color: ${normalizeHexColor(hotel.primaryColor)}`}
+                      />
                       <h3 className="text-base font-bold text-text-primary">{hotel.name}</h3>
                       <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-dark-bg border border-dark-border text-text-muted">
                         /{hotel.slug}

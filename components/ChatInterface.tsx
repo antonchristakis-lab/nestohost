@@ -8,7 +8,12 @@ import MessageBubble from './MessageBubble';
 import LanguageDropdown from './LanguageDropdown';
 import { GuestRequestButton } from '@/src/components/GuestRequestButton';
 import { HOTEL_UI_STRINGS } from '@/lib/hotelChatStrings';
-import type { HotelDTO } from '@/lib/hotelTypes';
+import {
+  getContrastTextColor,
+  normalizeHexColor,
+  resolveHotelDTOForLocale,
+  type HotelDTO,
+} from '@/lib/hotelTypes';
 import type { Locale } from '@/lib/i18n';
 
 interface ChatMessage {
@@ -35,7 +40,10 @@ export default function ChatInterface({
   unit,
 }: ChatInterfaceProps) {
   const t = HOTEL_UI_STRINGS[language];
-  const welcomeMessage = t.welcome(hotel);
+  const localizedHotel = resolveHotelDTOForLocale(hotel, language);
+  const brandColor = normalizeHexColor(hotel.primaryColor);
+  const brandTextColor = getContrastTextColor(brandColor);
+  const welcomeMessage = t.welcome(localizedHotel);
 
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -191,7 +199,10 @@ export default function ChatInterface({
 
   return (
     <div className="flex flex-col h-screen bg-dark-bg text-text-primary">
-      <header className="bg-dark-card border-b border-dark-border px-4 sm:px-6 py-3 shrink-0">
+      <header
+        className="bg-dark-card border-b border-dark-border px-4 sm:px-6 py-3 shrink-0"
+        style={{ borderTop: `3px solid ${brandColor}` }}
+      >
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {!widgetMode && onBack && (
@@ -209,7 +220,14 @@ export default function ChatInterface({
                   🏨 {hotel.name}
                 </h1>
                 {unit && (
-                  <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-accent/20 text-rose-200 border border-accent/40">
+                  <span
+                    className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                    style={{
+                      backgroundColor: `${brandColor}24`,
+                      borderColor: `${brandColor}66`,
+                      color: '#f8fafc',
+                    }}
+                  >
                     {unit}
                   </span>
                 )}
@@ -231,6 +249,7 @@ export default function ChatInterface({
                 hotelSlug={hotel.slug}
                 unit={unit}
                 language={language}
+                accentColor={brandColor}
               />
             )}
             <button
@@ -260,6 +279,7 @@ export default function ChatInterface({
               <MessageBubble
                 message={{ role: msg.role, content: msg.content }}
                 language={language}
+                accentColor={brandColor}
               />
               {msg.role === 'assistant' && msg.toolCallsUsed && msg.toolCallsUsed.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pl-1">
@@ -282,7 +302,10 @@ export default function ChatInterface({
 
           {isSending && (
             <div className="flex items-center gap-2 text-xs text-text-muted px-2 py-1">
-              <div className="w-3.5 h-3.5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+              <div
+                className="w-3.5 h-3.5 border-2 border-t-transparent rounded-full animate-spin"
+                style={{ borderColor: brandColor, borderTopColor: 'transparent' }}
+              />
               <span>{t.typing}</span>
             </div>
           )}
@@ -333,7 +356,8 @@ export default function ChatInterface({
             <button
               type="submit"
               disabled={isSending || !firebaseUser || !input.trim()}
-              className="px-5 py-3 rounded-xl bg-accent hover:bg-accent/90 text-white text-sm font-semibold transition-colors disabled:opacity-50 whitespace-nowrap"
+              className="px-5 py-3 rounded-xl hover:opacity-90 text-sm font-semibold transition-opacity disabled:opacity-50 whitespace-nowrap"
+              style={{ backgroundColor: brandColor, color: brandTextColor }}
             >
               {t.send}
             </button>

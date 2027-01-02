@@ -7,7 +7,10 @@ import {
   parseAmenitiesInput,
   serializeAdminHotel,
 } from '@/lib/adminHotelHelpers';
+import { isValidHexColor, normalizeHexColor } from '@/lib/hotelTypes';
+import { isLocale, normalizeLocale } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
+import { generateMultiLanguageTranslations } from '@/lib/translate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -107,6 +110,26 @@ export async function PATCH(
       }
     }
 
+    if (body.defaultLanguage !== undefined) {
+      if (!isLocale(body.defaultLanguage)) {
+        return NextResponse.json(
+          { error: 'Invalid defaultLanguage. Allowed: el, en, de, it, es, pt, fr, hr, sr.' },
+          { status: 400 }
+        );
+      }
+      data.defaultLanguage = body.defaultLanguage.trim().toLowerCase();
+    }
+
+    if (body.primaryColor !== undefined) {
+      if (!isValidHexColor(body.primaryColor)) {
+        return NextResponse.json(
+          { error: 'primaryColor must be a valid hex color (e.g. #2563eb).' },
+          { status: 400 }
+        );
+      }
+      data.primaryColor = normalizeHexColor(body.primaryColor);
+    }
+
     if (body.isActive !== undefined) {
       if (typeof body.isActive !== 'boolean') {
         return NextResponse.json({ error: 'Field "isActive" must be a boolean.' }, { status: 400 });
@@ -116,6 +139,53 @@ export async function PATCH(
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: 'No valid fields provided for update.' }, { status: 400 });
+    }
+
+    const shouldRetranslate =
+      data.description !== undefined ||
+      data.amenities !== undefined ||
+      data.cancellationPolicy !== undefined ||
+      data.defaultLanguage !== undefined;
+
+    if (shouldRetranslate) {
+      const existingHotel = await prisma.hotel.findUnique({
+        where: { id: hotelId },
+        select: {
+          description: true,
+          amenities: true,
+          cancellationPolicy: true,
+          defaultLanguage: true,
+        },
+      });
+      if (!existingHotel) {
+        return NextResponse.json({ error: 'Hotel not found.' }, { status: 404 });
+      }
+
+      const sourceLocale = normalizeLocale(
+        typeof data.defaultLanguage === 'string'
+          ? data.defaultLanguage
+          : existingHotel.defaultLanguage,
+        'en'
+      );
+      const nextDescription =
+        typeof data.description === 'string' ? data.description : existingHotel.description;
+      const nextAmenities = Array.isArray(data.amenities)
+        ? data.amenities
+        : existingHotel.amenities;
+      const nextCancellationPolicy =
+        typeof data.cancellationPolicy === 'string'
+          ? data.cancellationPolicy
+          : existingHotel.cancellationPolicy;
+
+      const translations = await generateMultiLanguageTranslations(
+        {
+          description: nextDescription,
+          amenities: nextAmenities,
+          cancellationPolicy: nextCancellationPolicy,
+        },
+        sourceLocale
+      );
+      data.translations = translations as unknown as Prisma.InputJsonValue;
     }
 
     const updated = await prisma.hotel.update({

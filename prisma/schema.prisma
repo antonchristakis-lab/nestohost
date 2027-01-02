@@ -24,6 +24,8 @@ model Hotel {
   cancellationPolicy String
   bookingUrl          String?
   defaultLanguage     String           @default("en")
+  primaryColor        String           @default("#2563eb")
+  translations        Json?
   notificationChannel String           @default("TELEGRAM")
   telegramChatId      String?
   whatsappPhone       String?
@@ -75,6 +77,7 @@ model RoomType {
   totalRooms        Int
   basePricePerNight Decimal @db.Decimal(10, 2)
   currency          String  @default("EUR")
+  translations      Json?
 
   hotel             Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
 

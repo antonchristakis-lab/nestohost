@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { ownerErrorResponse, verifyOwner } from '@/lib/ownerAuth';
+import { normalizeLocale } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
+import { generateMultiLanguageTranslations } from '@/lib/translate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -77,11 +79,16 @@ export async function POST(
 
     const existingHotel = await prisma.hotel.findUnique({
       where: { id: hotelId },
-      select: { id: true },
+      select: { id: true, defaultLanguage: true },
     });
     if (!existingHotel) {
       return NextResponse.json({ error: 'Hotel not found.' }, { status: 404 });
     }
+
+    const translations = await generateMultiLanguageTranslations(
+      { name, description },
+      normalizeLocale(existingHotel.defaultLanguage, 'en')
+    );
 
     const created = await prisma.roomType.create({
       data: {
@@ -92,6 +99,7 @@ export async function POST(
         totalRooms,
         basePricePerNight: basePricePerNight.toFixed(2),
         currency,
+        translations: translations as unknown as Prisma.InputJsonValue,
       },
     });
 
@@ -106,6 +114,7 @@ export async function POST(
           totalRooms: created.totalRooms,
           basePricePerNight: Number(created.basePricePerNight),
           currency: created.currency,
+          translations: created.translations ?? null,
         },
       },
       { status: 201 }

@@ -7,7 +7,7 @@ import LanguageDropdown from '@/components/LanguageDropdown';
 import { HotelCard } from '@/src/components/HotelCard';
 import { DEFAULT_LOCALE, Locale } from '@/lib/i18n';
 import { HOTEL_UI_STRINGS } from '@/lib/hotelChatStrings';
-import type { HotelDTO } from '@/lib/hotelTypes';
+import { resolveHotelDTOForLocale, type HotelDTO } from '@/lib/hotelTypes';
 
 export default function Home() {
   const [language, setLanguage] = useState<Locale>(DEFAULT_LOCALE);
@@ -118,9 +118,9 @@ export default function Home() {
             {hotels.map((hotel) => (
               <HotelCard
                 key={hotel.id}
-                hotel={hotel}
+                hotel={resolveHotelDTOForLocale(hotel, language)}
                 strings={t}
-                onSelect={setSelectedHotel}
+                onSelect={() => setSelectedHotel(hotel)}
               />
             ))}
           </div>

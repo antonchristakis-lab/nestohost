@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { verifyAdminEmail } from '@/lib/adminAuth';
+import { normalizeLocale } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
+import { generateMultiLanguageTranslations } from '@/lib/translate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -98,6 +100,29 @@ export async function PATCH(
       return NextResponse.json({ error: 'No valid fields provided for update.' }, { status: 400 });
     }
 
+    if (data.name !== undefined || data.description !== undefined) {
+      const existingRoom = await prisma.roomType.findUnique({
+        where: { id: roomId },
+        select: {
+          name: true,
+          description: true,
+          hotel: { select: { defaultLanguage: true } },
+        },
+      });
+      if (!existingRoom) {
+        return NextResponse.json({ error: 'Room type not found.' }, { status: 404 });
+      }
+      const translations = await generateMultiLanguageTranslations(
+        {
+          name: typeof data.name === 'string' ? data.name : existingRoom.name,
+          description:
+            typeof data.description === 'string' ? data.description : existingRoom.description,
+        },
+        normalizeLocale(existingRoom.hotel.defaultLanguage, 'en')
+      );
+      data.translations = translations as unknown as Prisma.InputJsonValue;
+    }
+
     const updated = await prisma.roomType.update({
       where: { id: roomId },
       data,
@@ -113,6 +138,7 @@ export async function PATCH(
         totalRooms: updated.totalRooms,
         basePricePerNight: Number(updated.basePricePerNight),
         currency: updated.currency,
+        translations: updated.translations ?? null,
       },
     });
   } catch (error) {

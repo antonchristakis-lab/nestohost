@@ -1,5 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import { normalizeLocale } from '@/lib/i18n';
+import {
+  normalizeHexColor,
+  type HotelTranslationsMap,
+  type RoomTypeTranslationsMap,
+} from '@/lib/hotelTypes';
 import { normalizeNotificationChannel } from '@/lib/notificationTypes';
 
 export const HOTEL_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -43,6 +48,8 @@ export function serializeAdminHotel(hotel: {
   cancellationPolicy: string;
   bookingUrl: string | null;
   defaultLanguage?: string | null;
+  primaryColor?: string | null;
+  translations?: Prisma.JsonValue | null;
   notificationChannel?: string;
   telegramChatId?: string | null;
   whatsappPhone?: string | null;
@@ -56,6 +63,7 @@ export function serializeAdminHotel(hotel: {
     totalRooms: number;
     basePricePerNight: Prisma.Decimal;
     currency: string;
+    translations?: Prisma.JsonValue | null;
   }>;
   _count?: { bookingInquiries: number };
 }) {
@@ -67,6 +75,10 @@ export function serializeAdminHotel(hotel: {
     totalRooms: rt.totalRooms,
     basePricePerNight: Number(rt.basePricePerNight),
     currency: rt.currency,
+    translations:
+      rt.translations && typeof rt.translations === 'object' && !Array.isArray(rt.translations)
+        ? (rt.translations as RoomTypeTranslationsMap)
+        : null,
   }));
 
   const totalRooms = roomTypes.reduce((sum, rt) => sum + rt.totalRooms, 0);
@@ -87,6 +99,13 @@ export function serializeAdminHotel(hotel: {
     cancellationPolicy: hotel.cancellationPolicy,
     bookingUrl: hotel.bookingUrl,
     defaultLanguage: normalizeLocale(hotel.defaultLanguage, 'en'),
+    primaryColor: normalizeHexColor(hotel.primaryColor),
+    translations:
+      hotel.translations &&
+      typeof hotel.translations === 'object' &&
+      !Array.isArray(hotel.translations)
+        ? (hotel.translations as HotelTranslationsMap)
+        : null,
     notificationChannel: normalizeNotificationChannel(hotel.notificationChannel),
     telegramChatId: hotel.telegramChatId ?? null,
     whatsappPhone: hotel.whatsappPhone ?? null,
