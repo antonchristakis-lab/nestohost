@@ -2,12 +2,14 @@
 
 import { useState } from 'react';
 import type { HotelDTO, HotelRoomTypeDTO } from '@/lib/hotelTypes';
+import type { Locale } from '@/lib/i18n';
 import type { NotificationChannel } from '@/lib/notificationTypes';
 import { AdminHotelOwnersSection } from './AdminHotelOwnersSection';
 
 export interface AdminHotel extends HotelDTO {
   createdAt: string;
   bookingsCount: number;
+  defaultLanguage: Locale;
   notificationChannel: NotificationChannel;
   telegramChatId: string | null;
   whatsappPhone: string | null;

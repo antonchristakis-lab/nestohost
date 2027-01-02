@@ -1,7 +1,6 @@
-import {
-  GUEST_REQUEST_CATEGORY_LABELS,
-  type GuestRequestCategory,
-} from '@/lib/guestRequestTypes';
+import { ALERT_STRINGS } from '@/lib/alertStrings';
+import { getGuestRequestCategoryLabel } from '@/lib/guestRequestTypes';
+import { INTL_LOCALE_MAP, normalizeLocale, type Locale } from '@/lib/i18n';
 
 const TELEGRAM_TIMEOUT_MS = 5000;
 
@@ -13,6 +12,7 @@ export interface TelegramAlertPayload {
   category?: string | null;
   message: string;
   createdAt?: Date | string;
+  locale?: Locale | string | null;
 }
 
 function escapeHtml(value: string): string {
@@ -22,12 +22,12 @@ function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function formatTimestamp(value?: Date | string): string {
+function formatTimestamp(value: Date | string | undefined, locale: Locale): string {
   const date = value instanceof Date ? value : value ? new Date(value) : new Date();
   const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
 
   try {
-    return new Intl.DateTimeFormat('el-GR', {
+    return new Intl.DateTimeFormat(INTL_LOCALE_MAP[locale], {
       dateStyle: 'short',
       timeStyle: 'short',
       timeZone: 'Europe/Athens',
@@ -37,37 +37,36 @@ function formatTimestamp(value?: Date | string): string {
   }
 }
 
-function formatCategoryLabel(category?: string | null): string | null {
-  if (!category || !category.trim()) return null;
-  const upper = category.trim().toUpperCase();
-  return GUEST_REQUEST_CATEGORY_LABELS[upper as GuestRequestCategory] ?? category.trim();
-}
-
-export function formatTelegramAlertMessage(request: TelegramAlertPayload): string {
-  const title = request.title?.trim() || 'Νέο Αίτημα Πελάτη';
+export function formatTelegramAlertMessage(
+  request: TelegramAlertPayload,
+  localeOverride?: Locale | string | null
+): string {
+  const locale = normalizeLocale(localeOverride ?? request.locale, 'en');
+  const s = ALERT_STRINGS[locale];
+  const title = request.title?.trim() || s.defaultTitle;
   const lines: string[] = [
     `🚨 <b>${escapeHtml(title)}</b>`,
-    `🏨 <b>Ξενοδοχείο:</b> ${escapeHtml(request.hotelName)}`,
+    `🏨 <b>${escapeHtml(s.hotel)}:</b> ${escapeHtml(request.hotelName)}`,
   ];
 
   const unit = request.unit?.trim();
   if (unit) {
-    lines.push(`🚪 <b>Δωμάτιο:</b> ${escapeHtml(unit)}`);
+    lines.push(`🚪 <b>${escapeHtml(s.room)}:</b> ${escapeHtml(unit)}`);
   }
 
-  const categoryLabel = formatCategoryLabel(request.category);
+  const categoryLabel = getGuestRequestCategoryLabel(request.category, locale);
   if (categoryLabel) {
-    lines.push(`🏷 <b>Κατηγορία:</b> ${escapeHtml(categoryLabel)}`);
+    lines.push(`🏷 <b>${escapeHtml(s.category)}:</b> ${escapeHtml(categoryLabel)}`);
   }
 
-  lines.push(`📝 <b>Περιγραφή:</b> ${escapeHtml(request.message.trim())}`);
+  lines.push(`📝 <b>${escapeHtml(s.description)}:</b> ${escapeHtml(request.message.trim())}`);
 
   const id = request.id?.trim();
   if (id) {
-    lines.push(`🆔 <b>Κωδικός:</b> <code>${escapeHtml(id)}</code>`);
+    lines.push(`🆔 <b>${escapeHtml(s.code)}:</b> <code>${escapeHtml(id)}</code>`);
   }
 
-  lines.push(`🕒 <b>Ώρα:</b> ${escapeHtml(formatTimestamp(request.createdAt))}`);
+  lines.push(`🕒 <b>${escapeHtml(s.time)}:</b> ${escapeHtml(formatTimestamp(request.createdAt, locale))}`);
 
   return lines.join('\n');
 }
@@ -78,7 +77,8 @@ export function formatTelegramAlertMessage(request: TelegramAlertPayload): strin
  */
 export async function sendTelegramAlert(
   request: TelegramAlertPayload,
-  chatIdOverride?: string | null
+  chatIdOverride?: string | null,
+  localeOverride?: Locale | string | null
 ): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = chatIdOverride?.trim() || process.env.TELEGRAM_CHAT_ID?.trim();
@@ -91,7 +91,7 @@ export async function sendTelegramAlert(
   }
 
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
-  const text = formatTelegramAlertMessage(request);
+  const text = formatTelegramAlertMessage(request, localeOverride);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);

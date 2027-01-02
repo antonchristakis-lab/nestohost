@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
+import { normalizeLocale } from '@/lib/i18n';
 import { sendHotelierAlert } from '@/lib/notifications';
+import { translateTextToHotelLanguage } from '@/lib/translate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -102,6 +104,7 @@ export async function POST(
         id: true,
         name: true,
         slug: true,
+        defaultLanguage: true,
         notificationChannel: true,
         telegramChatId: true,
         whatsappPhone: true,
@@ -114,12 +117,15 @@ export async function POST(
       );
     }
 
+    const hotelLocale = normalizeLocale(hotel.defaultLanguage, 'en');
+    const translatedMessage = await translateTextToHotelLanguage(message, hotelLocale);
+
     const created = await prisma.guestRequest.create({
       data: {
         hotelId: hotel.id,
         unit,
         category: rawCategory,
-        message,
+        message: translatedMessage,
         status: 'OPEN',
       },
     });
@@ -132,6 +138,7 @@ export async function POST(
         category: created.category,
         message: created.message,
         createdAt: created.createdAt,
+        locale: hotelLocale,
       });
     } catch (alertError) {
       console.error('Hotelier alert error in widget guest request:', alertError);

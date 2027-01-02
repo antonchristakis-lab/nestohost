@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   GUEST_REQUEST_CATEGORIES,
+  GUEST_REQUEST_CATEGORY_LABELS_BY_LOCALE,
   type GuestRequestCategory,
 } from '@/lib/guestRequestTypes';
 import type { Locale } from '@/lib/i18n';
@@ -23,11 +24,11 @@ const STRINGS: Record<
     messageLabel: string;
     messagePlaceholder: string;
     unitLabel: string;
+    unitPlaceholder: string;
     cancel: string;
     submit: string;
     sending: string;
     success: (code: string) => string;
-    categories: Record<GuestRequestCategory, string>;
   }
 > = {
   el: {
@@ -38,16 +39,11 @@ const STRINGS: Record<
     messageLabel: 'Περιγραφή αιτήματος',
     messagePlaceholder: 'π.χ. Χρειαζόμαστε επιπλέον πετσέτες ή έλεγχο κλιματιστικού...',
     unitLabel: 'Μονάδα / Δωμάτιο',
+    unitPlaceholder: 'π.χ. 101',
     cancel: 'Κλείσιμο',
     submit: 'Αποστολή αιτήματος',
     sending: 'Αποστολή...',
     success: (code) => `Το αίτημά σας καταχωρήθηκε με κωδικό ${code}.`,
-    categories: {
-      HOUSEKEEPING: 'Καθαριότητα',
-      MAINTENANCE: 'Συντήρηση',
-      RECEPTION: 'Ρεσεψιόν',
-      OTHER: 'Άλλο',
-    },
   },
   en: {
     trigger: '🛎️ Request',
@@ -57,35 +53,11 @@ const STRINGS: Record<
     messageLabel: 'Request details',
     messagePlaceholder: 'e.g. Extra towels needed or A/C check...',
     unitLabel: 'Unit / Room',
+    unitPlaceholder: 'e.g. 101',
     cancel: 'Close',
     submit: 'Submit request',
     sending: 'Sending...',
     success: (code) => `Your request was recorded with code ${code}.`,
-    categories: {
-      HOUSEKEEPING: 'Housekeeping',
-      MAINTENANCE: 'Maintenance',
-      RECEPTION: 'Reception',
-      OTHER: 'Other',
-    },
-  },
-  sv: {
-    trigger: '🛎️ Förfrågan',
-    title: 'Ny gästförfrågan',
-    subtitle: 'Skickas direkt till boendets personal.',
-    categoryLabel: 'Kategori',
-    messageLabel: 'Beskrivning',
-    messagePlaceholder: 't.ex. Extra handdukar eller kontroll av AC...',
-    unitLabel: 'Rum / Enhet',
-    cancel: 'Stäng',
-    submit: 'Skicka',
-    sending: 'Skickar...',
-    success: (code) => `Din förfrågan registrerades med kod ${code}.`,
-    categories: {
-      HOUSEKEEPING: 'Städning',
-      MAINTENANCE: 'Underhåll',
-      RECEPTION: 'Reception',
-      OTHER: 'Övrigt',
-    },
   },
   de: {
     trigger: '🛎️ Anfrage',
@@ -95,16 +67,95 @@ const STRINGS: Record<
     messageLabel: 'Beschreibung',
     messagePlaceholder: 'z.B. Zusätzliche Handtücher oder Klimaanlagen-Check...',
     unitLabel: 'Zimmer / Einheit',
+    unitPlaceholder: 'z.B. 101',
     cancel: 'Schließen',
     submit: 'Absenden',
     sending: 'Senden...',
     success: (code) => `Ihre Anfrage wurde mit dem Code ${code} gespeichert.`,
-    categories: {
-      HOUSEKEEPING: 'Reinigung',
-      MAINTENANCE: 'Wartung',
-      RECEPTION: 'Rezeption',
-      OTHER: 'Sonstiges',
-    },
+  },
+  it: {
+    trigger: '🛎️ Richiesta',
+    title: 'Nuova Richiesta Ospite',
+    subtitle: 'Inviata direttamente al team della struttura.',
+    categoryLabel: 'Categoria',
+    messageLabel: 'Dettagli richiesta',
+    messagePlaceholder: 'es. Asciugamani extra o controllo aria condizionata...',
+    unitLabel: 'Unità / Camera',
+    unitPlaceholder: 'es. 101',
+    cancel: 'Chiudi',
+    submit: 'Invia richiesta',
+    sending: 'Invio...',
+    success: (code) => `La tua richiesta è stata registrata con codice ${code}.`,
+  },
+  es: {
+    trigger: '🛎️ Solicitud',
+    title: 'Nueva Solicitud de Huésped',
+    subtitle: 'Enviada directamente al equipo del alojamiento.',
+    categoryLabel: 'Categoría',
+    messageLabel: 'Descripción',
+    messagePlaceholder: 'ej. Toallas adicionales o revisión del aire acondicionado...',
+    unitLabel: 'Habitación / Unidad',
+    unitPlaceholder: 'ej. 101',
+    cancel: 'Cerrar',
+    submit: 'Enviar solicitud',
+    sending: 'Enviando...',
+    success: (code) => `Tu solicitud se ha registrado con el código ${code}.`,
+  },
+  pt: {
+    trigger: '🛎️ Pedido',
+    title: 'Novo Pedido de Hóspede',
+    subtitle: 'Enviado diretamente para a equipa do alojamento.',
+    categoryLabel: 'Categoria',
+    messageLabel: 'Descrição do pedido',
+    messagePlaceholder: 'ex. Toalhas extra ou verificação do ar condicionado...',
+    unitLabel: 'Unidade / Quarto',
+    unitPlaceholder: 'ex. 101',
+    cancel: 'Fechar',
+    submit: 'Enviar pedido',
+    sending: 'A enviar...',
+    success: (code) => `O seu pedido foi registado com o código ${code}.`,
+  },
+  fr: {
+    trigger: '🛎️ Demande',
+    title: 'Nouvelle Demande Client',
+    subtitle: "Envoyée directement à l'équipe de l'établissement.",
+    categoryLabel: 'Catégorie',
+    messageLabel: 'Détails de la demande',
+    messagePlaceholder: 'ex. Serviettes supplémentaires ou vérification de la climatisation...',
+    unitLabel: 'Unité / Chambre',
+    unitPlaceholder: 'ex. 101',
+    cancel: 'Fermer',
+    submit: 'Envoyer la demande',
+    sending: 'Envoi...',
+    success: (code) => `Votre demande a été enregistrée avec le code ${code}.`,
+  },
+  hr: {
+    trigger: '🛎️ Zahtjev',
+    title: 'Novi Zahtjev Gosta',
+    subtitle: 'Šalje se izravno osoblju objekta.',
+    categoryLabel: 'Kategorija',
+    messageLabel: 'Opis zahtjeva',
+    messagePlaceholder: 'npr. Dodatni ručnici ili provjera klima uređaja...',
+    unitLabel: 'Jedinica / Soba',
+    unitPlaceholder: 'npr. 101',
+    cancel: 'Zatvori',
+    submit: 'Pošalji zahtjev',
+    sending: 'Slanje...',
+    success: (code) => `Vaš zahtjev je zabilježen pod šifrom ${code}.`,
+  },
+  sr: {
+    trigger: '🛎️ Zahtev',
+    title: 'Novi Zahtev Gosta',
+    subtitle: 'Šalje se direktno osoblju objekta.',
+    categoryLabel: 'Kategorija',
+    messageLabel: 'Opis zahteva',
+    messagePlaceholder: 'npr. Dodatni peškiri ili provera klima uređaja...',
+    unitLabel: 'Jedinica / Soba',
+    unitPlaceholder: 'npr. 101',
+    cancel: 'Zatvori',
+    submit: 'Pošalji zahtev',
+    sending: 'Slanje...',
+    success: (code) => `Vaš zahtev je zabeležen pod šifrom ${code}.`,
   },
 };
 
@@ -211,7 +262,7 @@ export function GuestRequestButton({ hotelSlug, unit, language }: Props) {
                     >
                       {GUEST_REQUEST_CATEGORIES.map((cat) => (
                         <option key={cat} value={cat}>
-                          {t.categories[cat]}
+                          {GUEST_REQUEST_CATEGORY_LABELS_BY_LOCALE[language][cat]}
                         </option>
                       ))}
                     </select>
@@ -223,7 +274,7 @@ export function GuestRequestButton({ hotelSlug, unit, language }: Props) {
                       maxLength={40}
                       value={unitInput}
                       onChange={(e) => setUnitInput(e.target.value)}
-                      placeholder="π.χ. 101"
+                      placeholder={t.unitPlaceholder}
                       className="w-full bg-dark-bg border border-dark-border rounded-lg px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-accent"
                     />
                   </div>

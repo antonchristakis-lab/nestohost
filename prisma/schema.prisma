@@ -23,6 +23,7 @@ model Hotel {
   amenities          String[]
   cancellationPolicy String
   bookingUrl          String?
+  defaultLanguage     String           @default("en")
   notificationChannel String           @default("TELEGRAM")
   telegramChatId      String?
   whatsappPhone       String?

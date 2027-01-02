@@ -1,7 +1,6 @@
-import {
-  GUEST_REQUEST_CATEGORY_LABELS,
-  type GuestRequestCategory,
-} from '@/lib/guestRequestTypes';
+import { ALERT_STRINGS } from '@/lib/alertStrings';
+import { getGuestRequestCategoryLabel } from '@/lib/guestRequestTypes';
+import { INTL_LOCALE_MAP, normalizeLocale, type Locale } from '@/lib/i18n';
 import {
   normalizeNotificationChannel,
   normalizeWhatsappPhone,
@@ -17,6 +16,7 @@ export type HotelierAlertPayload = TelegramAlertPayload;
 export interface HotelNotificationConfig {
   id?: string;
   name?: string;
+  defaultLanguage?: string | null;
   notificationChannel?: string | null;
   telegramChatId?: string | null;
   whatsappPhone?: string | null;
@@ -35,12 +35,12 @@ export interface NotificationDispatchResult {
   whatsapp: ChannelDeliveryResult;
 }
 
-function formatTimestamp(value?: Date | string): string {
+function formatTimestamp(value: Date | string | undefined, locale: Locale): string {
   const date = value instanceof Date ? value : value ? new Date(value) : new Date();
   const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
 
   try {
-    return new Intl.DateTimeFormat('el-GR', {
+    return new Intl.DateTimeFormat(INTL_LOCALE_MAP[locale], {
       dateStyle: 'short',
       timeStyle: 'short',
       timeZone: 'Europe/Athens',
@@ -50,37 +50,36 @@ function formatTimestamp(value?: Date | string): string {
   }
 }
 
-function formatCategoryLabel(category?: string | null): string | null {
-  if (!category || !category.trim()) return null;
-  const upper = category.trim().toUpperCase();
-  return GUEST_REQUEST_CATEGORY_LABELS[upper as GuestRequestCategory] ?? category.trim();
-}
-
-export function formatWhatsAppAlertMessage(payload: HotelierAlertPayload): string {
-  const title = payload.title?.trim() || 'Νέο Αίτημα Πελάτη';
+export function formatWhatsAppAlertMessage(
+  payload: HotelierAlertPayload,
+  localeOverride?: Locale | string | null
+): string {
+  const locale = normalizeLocale(localeOverride ?? payload.locale, 'en');
+  const s = ALERT_STRINGS[locale];
+  const title = payload.title?.trim() || s.defaultTitle;
   const lines: string[] = [
     `🚨 *${title}*`,
-    `🏨 *Ξενοδοχείο:* ${payload.hotelName}`,
+    `🏨 *${s.hotel}:* ${payload.hotelName}`,
   ];
 
   const unit = payload.unit?.trim();
   if (unit) {
-    lines.push(`🚪 *Δωμάτιο:* ${unit}`);
+    lines.push(`🚪 *${s.room}:* ${unit}`);
   }
 
-  const categoryLabel = formatCategoryLabel(payload.category);
+  const categoryLabel = getGuestRequestCategoryLabel(payload.category, locale);
   if (categoryLabel) {
-    lines.push(`🏷 *Κατηγορία:* ${categoryLabel}`);
+    lines.push(`🏷 *${s.category}:* ${categoryLabel}`);
   }
 
-  lines.push(`📝 *Περιγραφή:* ${payload.message.trim()}`);
+  lines.push(`📝 *${s.description}:* ${payload.message.trim()}`);
 
   const id = payload.id?.trim();
   if (id) {
-    lines.push(`🆔 *Κωδικός:* ${id}`);
+    lines.push(`🆔 *${s.code}:* ${id}`);
   }
 
-  lines.push(`🕒 *Ώρα:* ${formatTimestamp(payload.createdAt)}`);
+  lines.push(`🕒 *${s.time}:* ${formatTimestamp(payload.createdAt, locale)}`);
 
   return lines.join('\n');
 }
@@ -198,6 +197,9 @@ export async function sendHotelierAlert(
   payload: HotelierAlertPayload
 ): Promise<NotificationDispatchResult> {
   const channel = normalizeNotificationChannel(hotel.notificationChannel);
+  const hotelLocale = normalizeLocale(payload.locale ?? hotel.defaultLanguage, 'en');
+  const s = ALERT_STRINGS[hotelLocale];
+  const localizedPayload: HotelierAlertPayload = { ...payload, locale: hotelLocale };
   const shouldSendTelegram = channel === 'TELEGRAM' || channel === 'BOTH';
   const shouldSendWhatsApp = channel === 'WHATSAPP' || channel === 'BOTH';
 
@@ -219,19 +221,19 @@ export async function sendHotelierAlert(
     tasks.push(
       (async () => {
         try {
-          const ok = await sendTelegramAlert(payload, hotel.telegramChatId);
+          const ok = await sendTelegramAlert(localizedPayload, hotel.telegramChatId, hotelLocale);
           result.telegram.ok = ok;
           if (!ok) {
             result.telegram.reason = !process.env.TELEGRAM_BOT_TOKEN?.trim()
-              ? 'Λείπει το TELEGRAM_BOT_TOKEN στο server.'
+              ? s.errMissingTelegramToken
               : !(hotel.telegramChatId?.trim() || process.env.TELEGRAM_CHAT_ID?.trim())
-              ? 'Δεν έχει οριστεί Telegram Chat ID.'
-              : 'Η αποστολή μέσω Telegram απέτυχε.';
+              ? s.errMissingTelegramChatId
+              : s.errTelegramFailed;
           }
         } catch (error) {
           console.error('Telegram dispatch error in sendHotelierAlert:', error);
           result.telegram.ok = false;
-          result.telegram.reason = 'Σφάλμα αποστολής Telegram.';
+          result.telegram.reason = s.errTelegramFailed;
         }
       })()
     );
@@ -242,22 +244,22 @@ export async function sendHotelierAlert(
     tasks.push(
       (async () => {
         try {
-          const ok = await sendWhatsAppAlert(hotel.whatsappPhone, payload);
+          const ok = await sendWhatsAppAlert(hotel.whatsappPhone, localizedPayload);
           result.whatsapp.ok = ok;
           if (!ok) {
             const hasMetaEnv =
               Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim()) &&
               Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID?.trim());
             result.whatsapp.reason = !hasMetaEnv
-              ? 'Λείπουν τα WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID στο server.'
+              ? s.errMissingMetaEnv
               : !hotel.whatsappPhone?.trim()
-              ? 'Δεν έχει οριστεί WhatsApp τηλέφωνο.'
-              : 'Η αποστολή μέσω Meta WhatsApp Cloud API απέτυχε.';
+              ? s.errMissingWhatsappPhone
+              : s.errMetaFailed;
           }
         } catch (error) {
           console.error('WhatsApp dispatch error in sendHotelierAlert:', error);
           result.whatsapp.ok = false;
-          result.whatsapp.reason = 'Σφάλμα αποστολής WhatsApp.';
+          result.whatsapp.reason = s.errMetaFailed;
         }
       })()
     );

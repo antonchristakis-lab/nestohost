@@ -1,6 +1,9 @@
 import { prisma } from '@/lib/prisma';
+import { ALERT_STRINGS } from '@/lib/alertStrings';
 import { GUEST_REQUEST_CATEGORIES } from '@/lib/guestRequestTypes';
+import { LOCALE_ENGLISH_NAMES, normalizeLocale, type Locale } from '@/lib/i18n';
 import { sendHotelierAlert } from '@/lib/notifications';
+import { translateTextToHotelLanguage } from '@/lib/translate';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -31,6 +34,7 @@ export interface HotelContext {
   amenities: string[];
   cancellationPolicy: string;
   bookingUrl: string | null;
+  defaultLanguage: Locale;
   isActive: boolean;
   totalRooms: number;
   roomTypes: HotelRoomTypeContext[];
@@ -153,6 +157,7 @@ function mapHotelRecord(hotel: {
   amenities: string[];
   cancellationPolicy: string;
   bookingUrl: string | null;
+  defaultLanguage?: string | null;
   isActive: boolean;
   roomTypes: Array<{
     id: string;
@@ -187,6 +192,7 @@ function mapHotelRecord(hotel: {
     amenities: hotel.amenities,
     cancellationPolicy: hotel.cancellationPolicy,
     bookingUrl: hotel.bookingUrl,
+    defaultLanguage: normalizeLocale(hotel.defaultLanguage, 'en'),
     isActive: hotel.isActive,
     totalRooms: roomTypes.reduce((sum, rt) => sum + rt.totalRooms, 0),
     roomTypes,
@@ -386,6 +392,7 @@ export async function createBookingInquiry(
       id: true,
       name: true,
       bookingUrl: true,
+      defaultLanguage: true,
       notificationChannel: true,
       telegramChatId: true,
       whatsappPhone: true,
@@ -412,14 +419,17 @@ export async function createBookingInquiry(
   });
 
   try {
-    const phonePart = inquiry.guestPhone ? ` | Τηλ: ${inquiry.guestPhone}` : '';
+    const hotelLocale = normalizeLocale(hotel.defaultLanguage, 'en');
+    const s = ALERT_STRINGS[hotelLocale];
+    const phonePart = inquiry.guestPhone ? ` | ${s.phone}: ${inquiry.guestPhone}` : '';
     await sendHotelierAlert(hotel, {
       id: inquiry.id,
-      title: 'Νέο Αίτημα Κράτησης',
+      title: s.bookingTitle,
       hotelName: hotel.name,
-      category: `Κράτηση (${inquiry.sourceChannel})`,
-      message: `${inquiry.guestName} (${inquiry.guestEmail}${phonePart}) | ${parsedCheckin.iso} → ${parsedCheckout.iso} | ${inquiry.guestsCount} άτομα | Εκτίμηση: ${Number(inquiry.estimatedTotal)}€`,
+      category: s.bookingCategory(inquiry.sourceChannel),
+      message: `${inquiry.guestName} (${inquiry.guestEmail}${phonePart}) | ${parsedCheckin.iso} → ${parsedCheckout.iso} | ${s.guests(inquiry.guestsCount)} | ${s.estimate}: ${Number(inquiry.estimatedTotal)}€`,
       createdAt: inquiry.createdAt,
+      locale: hotelLocale,
     });
   } catch (alertError) {
     console.error('Hotelier alert error in createBookingInquiry:', alertError);
@@ -487,6 +497,7 @@ export async function createGuestRequest(
     select: {
       id: true,
       name: true,
+      defaultLanguage: true,
       notificationChannel: true,
       telegramChatId: true,
       whatsappPhone: true,
@@ -497,12 +508,15 @@ export async function createGuestRequest(
     return { ok: false, error: 'Hotel not found or inactive.' };
   }
 
+  const hotelLocale = normalizeLocale(hotel.defaultLanguage, 'en');
+  const translatedMessage = await translateTextToHotelLanguage(trimmedMessage, hotelLocale);
+
   const created = await prisma.guestRequest.create({
     data: {
       hotelId: hotel.id,
       unit: safeUnit,
       category: rawCategory,
-      message: trimmedMessage,
+      message: translatedMessage,
       status: 'OPEN',
     },
   });
@@ -515,6 +529,7 @@ export async function createGuestRequest(
       category: created.category,
       message: created.message,
       createdAt: created.createdAt,
+      locale: hotelLocale,
     });
   } catch (alertError) {
     console.error('Hotelier alert error in createGuestRequest:', alertError);
@@ -656,30 +671,38 @@ export const HOTEL_CHAT_TOOLS = [
 /**
  * Χτίζει δυναμικά το System Prompt του AI Concierge από τα δεδομένα του ξενοδοχείου στη βάση.
  */
-export function buildHotelSystemPrompt(hotel: HotelContext, todayIso: string): string {
+export function buildHotelSystemPrompt(
+  hotel: HotelContext,
+  todayIso: string,
+  guestLocale?: Locale
+): string {
   const roomLines = hotel.roomTypes
     .map(
       (rt) =>
-        `- ${rt.name}: έως ${rt.maxGuests} άτομα, ${rt.totalRooms} δωμάτια, βασική τιμή ${rt.basePricePerNight} ${rt.currency}/βράδυ. ${rt.description}`
+        `- ${rt.name}: up to ${rt.maxGuests} guests, ${rt.totalRooms} rooms, base rate ${rt.basePricePerNight} ${rt.currency}/night. ${rt.description}`
     )
     .join('\n');
 
   const amenitiesText =
-    hotel.amenities.length > 0 ? hotel.amenities.join(', ') : 'Δεν έχουν καταχωρηθεί.';
+    hotel.amenities.length > 0 ? hotel.amenities.join(', ') : 'Not specified.';
+  const fallbackLangName = guestLocale ? LOCALE_ENGLISH_NAMES[guestLocale] : 'English';
+  const hotelLangName = LOCALE_ENGLISH_NAMES[normalizeLocale(hotel.defaultLanguage, 'en')];
 
   return [
-    `You are the official AI concierge and booking assistant for "${hotel.name}".`,
+    `You are the official multilingual AI concierge and booking assistant for "${hotel.name}".`,
     `Today's date (UTC): ${todayIso}.`,
+    `Supported SaaS languages: Greek (el), English (en), German (de), Italian (it), Spanish (es), Portuguese (pt), French (fr), Croatian (hr), Serbian (sr).`,
+    `Hotel staff default language: ${hotelLangName} (${hotel.defaultLanguage}).`,
     '',
     'CRITICAL ACCURACY & ANTI-HALLUCINATION RULES:',
     '- Answer ONLY using the hotel facts below and tool results from the database. NEVER invent prices, discounts, amenities, policies, or availability.',
     '- When a guest asks about availability, room options for specific dates, or total cost, ALWAYS call `check_availability` first.',
     '- When a guest wants to proceed with a booking/inquiry, collect any missing required fields (full name, email, phone optional, check-in date, check-out date, number of guests) and verify availability/total via `check_availability` before calling `create_booking_inquiry`.',
     '- After `create_booking_inquiry` succeeds, share the exact booking reference code (`bookingCode`), note that the request is PENDING confirmation by the hotel, and provide the `bookingUrl` if available.',
-    '- When a staying guest reports a problem, malfunction, or service request (e.g., broken A/C, Wi-Fi issue, extra towels, cleaning, reception request), call `create_guest_request` with the appropriate category (`HOUSEKEEPING`, `MAINTENANCE`, `RECEPTION`, `OTHER`), a clear description, and the room/unit number if provided (ask briefly for the room number if missing, unless urgent or already stated). After it succeeds, share the exact request code (`requestId`) and assure the guest that the hotel team has been notified.',
-    '- STRICT RULE: NEVER tell the guest that a confirmation email has been sent. Always state that the request has been recorded in the system with the booking reference code and that the hotel team will contact them shortly. (Μην λες ποτέ στον επισκέπτη ότι εστάλη email επιβεβαίωσης. Να αναφέρεις ότι το αίτημα καταχωρήθηκε στο σύστημα με τον κωδικό κράτησης και η ομάδα του ξενοδοχείου θα επικοινωνήσει άμεσα μαζί του.)',
+    `- When a staying guest reports a problem, malfunction, or service request (e.g., broken A/C, Wi-Fi issue, extra towels, cleaning, reception request), call \`create_guest_request\` with the appropriate category (\`HOUSEKEEPING\`, \`MAINTENANCE\`, \`RECEPTION\`, \`OTHER\`), keeping the guest's exact original message wording (the backend automatically translates it into ${hotelLangName} with the original in parentheses for the hotel team), and include the room/unit number if provided (ask briefly for the room number if missing, unless urgent or already stated). After it succeeds, share the exact request code (\`requestId\`) and assure the guest that the hotel team has been notified.`,
+    '- STRICT RULE: NEVER tell the guest that a confirmation email has been sent. Always state that the request has been recorded in the system with the booking reference code and that the hotel team will contact them shortly.',
     '- If a piece of information is not in the hotel data below, politely say you do not have that exact detail and offer the hotel phone/email.',
-    '- Reply strictly in the same language used by the guest in their latest message (e.g., Greek, English, German, Swedish, etc.).',
+    `- Reply strictly in the same language used by the guest in their latest message (if ambiguous, use ${fallbackLangName}).`,
     '- Be concise, warm, helpful, and professional.',
     '',
     'VERIFIED HOTEL INFORMATION:',

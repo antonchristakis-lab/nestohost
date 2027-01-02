@@ -79,5 +79,11 @@ export default async function HotelWidgetPage({ params, searchParams }: WidgetPa
     roomTypes: hotelContext.roomTypes,
   };
 
-  return <WidgetChatClient hotel={hotelDto} initialLang={searchParams?.lang} unit={unit} />;
+  return (
+    <WidgetChatClient
+      hotel={hotelDto}
+      initialLang={searchParams?.lang || hotelContext.defaultLanguage}
+      unit={unit}
+    />
+  );
 }

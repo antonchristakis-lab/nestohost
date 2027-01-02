@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebaseAdmin';
 import { FieldValue, Timestamp, type DocumentReference } from 'firebase-admin/firestore';
 import { verifyAuthenticatedUser } from '@/lib/serverAuth';
-import { DEFAULT_LOCALE, isLocale, type Locale } from '@/lib/i18n';
+import { DEFAULT_LOCALE, LOCALE_ENGLISH_NAMES, isLocale, type Locale } from '@/lib/i18n';
 import { checkContentSafety } from '@/lib/moderation';
 import {
   MAX_STORED_MESSAGES,
@@ -60,16 +60,30 @@ function getRateLimit(ip: string) {
 const LANGUAGE_RULES: Record<Locale, string> = {
   el: `DEFAULT LANGUAGE FALLBACK (GREEK):
 - If the guest writes in Greek (or language is ambiguous), reply in natural, polite, modern Greek with accurate grammar and spelling.
-- If the guest writes in another language (e.g., English, German, Swedish), reply in the guest's language.
-- Never output CJK characters or unrelated foreign words.`,
+- If the guest writes in another language, reply in the guest's language.`,
   en: `DEFAULT LANGUAGE FALLBACK (ENGLISH):
 - If the guest writes in English (or language is ambiguous), reply in natural, polite, fluent English.
 - If the guest writes in another language, reply in the guest's language.`,
-  sv: `DEFAULT LANGUAGE FALLBACK (SWEDISH):
-- If the guest writes in Swedish (or language is ambiguous), reply in natural, polite, idiomatic Swedish.
-- If the guest writes in another language, reply in the guest's language.`,
   de: `DEFAULT LANGUAGE FALLBACK (GERMAN):
 - If the guest writes in German (or language is ambiguous), reply in natural, polite, idiomatic German.
+- If the guest writes in another language, reply in the guest's language.`,
+  it: `DEFAULT LANGUAGE FALLBACK (ITALIAN):
+- If the guest writes in Italian (or language is ambiguous), reply in natural, polite, idiomatic Italian.
+- If the guest writes in another language, reply in the guest's language.`,
+  es: `DEFAULT LANGUAGE FALLBACK (SPANISH):
+- If the guest writes in Spanish (or language is ambiguous), reply in natural, polite, idiomatic Spanish.
+- If the guest writes in another language, reply in the guest's language.`,
+  pt: `DEFAULT LANGUAGE FALLBACK (PORTUGUESE):
+- If the guest writes in Portuguese (or language is ambiguous), reply in natural, polite, idiomatic Portuguese.
+- If the guest writes in another language, reply in the guest's language.`,
+  fr: `DEFAULT LANGUAGE FALLBACK (FRENCH):
+- If the guest writes in French (or language is ambiguous), reply in natural, polite, idiomatic French.
+- If the guest writes in another language, reply in the guest's language.`,
+  hr: `DEFAULT LANGUAGE FALLBACK (CROATIAN):
+- If the guest writes in Croatian (or language is ambiguous), reply in natural, polite, idiomatic Croatian.
+- If the guest writes in another language, reply in the guest's language.`,
+  sr: `DEFAULT LANGUAGE FALLBACK (SERBIAN):
+- If the guest writes in Serbian (Latin or Cyrillic, or language is ambiguous), reply in natural, polite, idiomatic Serbian matching the guest's script.
 - If the guest writes in another language, reply in the guest's language.`,
 };
 
@@ -78,8 +92,9 @@ function stripThinkingBlocks(text: string): string {
 }
 
 function sanitizeForeignCharacters(text: string): string {
+  // Preserve Latin, Greek, and Cyrillic (used by Serbian `sr`); strip unrelated scripts.
   return text.replace(
-    /[\u0400-\u04FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/g,
+    /[\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/g,
     ''
   );
 }
@@ -869,9 +884,7 @@ function buildSummaryMessages(
   return [
     {
       role: 'system',
-      content: `You are a conversation memory updater for a hotel AI concierge. Combine the previous summary with the key new booking facts from the recent messages (stay dates, guest count, room preferences, guest name/email/phone, inquiry reference codes, special requests). Output ONLY the updated summary in natural ${
-        locale === 'sv' ? 'Swedish' : locale === 'de' ? 'German' : 'English'
-      }, in at most 5 short sentences, with no preamble or extra commentary.`,
+      content: `You are a conversation memory updater for a hotel AI concierge. Combine the previous summary with the key new booking facts from the recent messages (stay dates, guest count, room preferences, guest name/email/phone, inquiry reference codes, special requests). Output ONLY the updated summary in natural ${LOCALE_ENGLISH_NAMES[locale]}, in at most 5 short sentences, with no preamble or extra commentary.`,
     },
     {
       role: 'user',
@@ -937,8 +950,13 @@ async function updateMemorySummaryInBackground(params: {
 const EMAIL_NOT_VERIFIED_MESSAGES: Record<Locale, string> = {
   el: 'Παρακαλούμε επιβεβαιώστε πρώτα το email σας (ελέγξτε και τα Spam/Ανεπιθύμητα) για να ξεκλειδώσετε τα 30 μηνύματα/ημέρα.',
   en: 'Please verify your email first (also check Spam/Junk) to unlock 30 messages/day.',
-  sv: 'Verifiera din e-post först (kontrollera även skräppost) för att låsa upp 30 meddelanden/dag.',
   de: 'Bitte bestätige zuerst deine E-Mail-Adresse (prüfe auch den Spam-Ordner), um 30 Nachrichten/Tag freizuschalten.',
+  it: 'Verifica prima la tua email (controlla anche Spam) per sbloccare 30 messaggi/giorno.',
+  es: 'Verifica primero tu correo electrónico (revisa también Spam) para desbloquear 30 mensajes/día.',
+  pt: 'Verifique primeiro o seu email (verifique também o Spam) para desbloquear 30 mensagens/dia.',
+  fr: 'Veuillez vérifier votre e-mail (vérifiez aussi les spams) pour débloquer 30 messages/jour.',
+  hr: 'Prvo potvrdite svoju e-mail adresu (provjerite i Spam) kako biste otključali 30 poruka/dan.',
+  sr: 'Prvo potvrdite svoju e-mail adresu (proverite i Spam) kako biste otključali 30 poruka/dan.',
 };
 
 /**
@@ -1380,7 +1398,7 @@ export async function POST(request: NextRequest) {
     const charGreeting = body?.greeting;
 
     const promptParts: string[] = [
-      buildHotelSystemPrompt(hotelContext, todayDateStr),
+      buildHotelSystemPrompt(hotelContext, todayDateStr, safeLocale),
       languageRule,
     ];
 

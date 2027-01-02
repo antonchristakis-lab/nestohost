@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { INTL_LOCALE_MAP, type Locale } from '@/lib/i18n';
+import { PORTAL_STRINGS } from '@/lib/portalI18n';
 
 export interface AdminBookingInquiry {
   id: string;
@@ -24,6 +26,7 @@ interface Props {
   isLoading: boolean;
   onRefresh: () => void;
   onUpdateStatus: (id: string, status: 'PENDING' | 'CONFIRMED' | 'CANCELLED') => Promise<void>;
+  locale?: Locale;
 }
 
 const BADGE: Record<string, string> = {
@@ -34,7 +37,15 @@ const BADGE: Record<string, string> = {
 
 const STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED'] as const;
 
-export function AdminBookingsTab({ bookings, isLoading, onRefresh, onUpdateStatus }: Props) {
+export function AdminBookingsTab({
+  bookings,
+  isLoading,
+  onRefresh,
+  onUpdateStatus,
+  locale = 'el',
+}: Props) {
+  const t = PORTAL_STRINGS[locale];
+  const intlLocale = INTL_LOCALE_MAP[locale];
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'CONFIRMED' | 'CANCELLED'>('ALL');
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -62,24 +73,24 @@ export function AdminBookingsTab({ bookings, isLoading, onRefresh, onUpdateStatu
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-dark-card p-4 rounded-xl border border-dark-border">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-dark-card p-4 rounded-xl border border-dark-border">
         <input
           type="text"
-          placeholder="Αναζήτηση (όνομα, email, ξενοδοχείο, κωδικός)..."
+          placeholder={t.bookingsSearch}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="px-3 py-2 text-sm bg-dark-bg border border-dark-border rounded-lg text-text-primary focus:outline-none focus:border-accent w-full sm:w-96"
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-dark-border bg-dark-bg p-1 text-xs">
+        <div className="flex flex-wrap items-center gap-2 justify-end">
+          <div className="flex rounded-lg border border-dark-border bg-dark-bg p-1 text-xs overflow-x-auto max-w-full">
             {(['ALL', ...STATUSES] as const).map((st) => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 rounded-md ${statusFilter === st ? 'bg-accent text-white font-medium' : 'text-text-muted hover:text-text-primary'}`}
+                className={`px-2.5 py-1 rounded-md whitespace-nowrap ${statusFilter === st ? 'bg-accent text-white font-medium' : 'text-text-muted hover:text-text-primary'}`}
               >
-                {st}
+                {st === 'ALL' ? t.all : st}
               </button>
             ))}
           </div>
@@ -87,9 +98,9 @@ export function AdminBookingsTab({ bookings, isLoading, onRefresh, onUpdateStatu
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="px-3 py-2 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary disabled:opacity-50"
+            className="px-3 py-2 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary disabled:opacity-50 whitespace-nowrap"
           >
-            {isLoading ? '⌛...' : '🔄 Ανανέωση'}
+            {isLoading ? t.loadingDots : t.refresh}
           </button>
         </div>
       </div>
@@ -98,19 +109,19 @@ export function AdminBookingsTab({ bookings, isLoading, onRefresh, onUpdateStatu
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-dark-border bg-dark-bg/50 text-xs text-text-muted uppercase tracking-wider">
-                <th className="p-4">Κωδικός & Ξενοδοχείο</th>
-                <th className="p-4">Πελάτης</th>
-                <th className="p-4">Ημερομηνίες</th>
-                <th className="p-4">Ποσό</th>
-                <th className="p-4">Status</th>
-                <th className="p-4 text-right">Ενέργειες</th>
+                <th className="p-4">{t.bookingsColCode}</th>
+                <th className="p-4">{t.bookingsColGuest}</th>
+                <th className="p-4">{t.bookingsColDates}</th>
+                <th className="p-4">{t.bookingsColTotal}</th>
+                <th className="p-4">{t.status}</th>
+                <th className="p-4 text-right">{t.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-dark-border text-sm">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-text-muted">
-                    Δεν βρέθηκαν αιτήματα κρατήσεων (Booking Inquiries).
+                    {t.bookingsEmpty}
                   </td>
                 </tr>
               ) : (
@@ -119,7 +130,7 @@ export function AdminBookingsTab({ bookings, isLoading, onRefresh, onUpdateStatu
                     <td className="p-4">
                       <div className="font-semibold">{b.hotelName}</div>
                       <div className="text-[11px] font-mono text-text-muted">{b.id}</div>
-                      <div className="text-[10px] text-text-muted">{b.sourceChannel} • {new Date(b.createdAt).toLocaleString('el-GR')}</div>
+                      <div className="text-[10px] text-text-muted">{b.sourceChannel} • {new Date(b.createdAt).toLocaleString(intlLocale)}</div>
                     </td>
                     <td className="p-4">
                       <div className="font-medium">{b.guestName}</div>
@@ -127,8 +138,8 @@ export function AdminBookingsTab({ bookings, isLoading, onRefresh, onUpdateStatu
                       {b.guestPhone && <div className="text-xs text-text-muted">{b.guestPhone}</div>}
                     </td>
                     <td className="p-4 text-xs">
-                      <div className="font-mono">{b.checkinDate} → {b.checkoutDate}</div>
-                      <div className="text-text-muted">{b.guestsCount} άτομα</div>
+                      <div className="font-mono whitespace-nowrap">{b.checkinDate} → {b.checkoutDate}</div>
+                      <div className="text-text-muted">{t.guestsCount(b.guestsCount)}</div>
                     </td>
                     <td className="p-4 font-semibold text-emerald-400 whitespace-nowrap">{b.estimatedTotal.toFixed(2)} €</td>
                     <td className="p-4">

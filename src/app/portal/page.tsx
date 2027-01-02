@@ -10,6 +10,9 @@ import {
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import LanguageDropdown from '@/components/LanguageDropdown';
+import { DEFAULT_LOCALE, isLocale, normalizeLocale, type Locale } from '@/lib/i18n';
+import { PORTAL_STRINGS } from '@/lib/portalI18n';
 import { AdminBookingsTab, type AdminBookingInquiry } from '@/src/components/AdminBookingsTab';
 import type { AdminHotel } from '@/src/components/AdminHotelsTab';
 import { PortalRoomsTab } from '@/src/components/PortalRoomsTab';
@@ -31,7 +34,30 @@ export default function OwnerPortalPage() {
   const [requests, setRequests] = useState<GuestRequestDTO[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
   const [activeTab, setActiveTab] = useState<'bookings' | 'requests' | 'rooms' | 'widget' | 'notifications'>('bookings');
+  const [portalLocale, setPortalLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const t = PORTAL_STRINGS[portalLocale];
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('nestohost_portal_locale');
+      if (saved && isLocale(saved)) {
+        setPortalLocale(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleSelectPortalLocale = useCallback((next: Locale) => {
+    setPortalLocale(next);
+    try {
+      window.localStorage.setItem('nestohost_portal_locale', next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -64,6 +90,14 @@ export default function OwnerPortalPage() {
     setSelectedHotelId((prev) =>
       prev && list.some((h) => h.id === prev) ? prev : list[0]?.id ?? ''
     );
+    try {
+      const saved = window.localStorage.getItem('nestohost_portal_locale');
+      if ((!saved || !isLocale(saved)) && list[0]?.defaultLanguage) {
+        setPortalLocale(normalizeLocale(list[0].defaultLanguage, DEFAULT_LOCALE));
+      }
+    } catch {
+      // ignore storage errors
+    }
     return list;
   }, []);
 
@@ -170,7 +204,7 @@ export default function OwnerPortalPage() {
     setIsSendingVerify(true);
     try {
       await sendEmailVerification(firebaseUser);
-      showToast('Εστάλη email επιβεβαίωσης! Ελέγξτε και τα Spam.');
+      showToast(t.verifySentToast);
     } catch (err: any) {
       alert(err?.message || 'Αποτυχία αποστολής email επιβεβαίωσης.');
     } finally {
@@ -197,7 +231,7 @@ export default function OwnerPortalPage() {
       return;
     }
     setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
-    showToast(`Το status ενημερώθηκε σε ${status}.`);
+    showToast(t.bookingUpdatedToast(status));
   };
 
   const handleUpdateRequestStatus = async (id: string, status: GuestRequestStatus) => {
@@ -212,11 +246,11 @@ export default function OwnerPortalPage() {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      alert(data.error || 'Σφάλμα ενημέρωσης status αιτήματος.');
+      alert(data.error || `HTTP ${res.status}`);
       return;
     }
     setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
-    showToast(`Το αίτημα ενημερώθηκε σε ${status}.`);
+    showToast(t.requestUpdatedToast(status));
   };
 
   const openRequestsCount = requests.filter((r) => r.status !== 'DONE').length;
@@ -227,7 +261,7 @@ export default function OwnerPortalPage() {
     return (
       <div className="flex flex-col h-screen items-center justify-center bg-dark-bg text-text-primary p-4">
         <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin mb-3" />
-        <p className="text-sm text-text-muted">Έλεγχος πρόσβασης ιδιοκτήτη...</p>
+        <p className="text-sm text-text-muted">{t.checkingAccess}</p>
       </div>
     );
   }
@@ -241,29 +275,35 @@ export default function OwnerPortalPage() {
             {toastMessage}
           </div>
         )}
+        <div className="fixed top-4 right-4 z-50">
+          <LanguageDropdown
+            language={portalLocale}
+            onSelectLanguage={handleSelectPortalLocale}
+          />
+        </div>
         <div className="max-w-md w-full bg-dark-card border border-dark-border rounded-xl p-8 shadow-xl space-y-5">
           <div className="text-4xl">{!firebaseUser ? '🏨' : isUnverified ? '📧' : '🔒'}</div>
           <div>
             <h1 className="text-xl font-bold mb-2">
               {!firebaseUser
-                ? 'NestoHost Owner Portal'
+                ? t.loginTitle
                 : isUnverified
-                ? 'Απαιτείται επιβεβαίωση email'
-                : 'Δεν υπάρχει πρόσβαση ιδιοκτήτη'}
+                ? t.verifyTitle
+                : t.noAccessTitle}
             </h1>
             <p className="text-sm text-text-muted">
               {!firebaseUser
-                ? 'Συνδεθείτε με το εξουσιοδοτημένο email του ξενοδοχείου σας.'
+                ? t.loginSubtitle
                 : isUnverified
-                ? `Επιβεβαιώστε πρώτα τη διεύθυνση ${firebaseUser.email} και ανανεώστε τη σελίδα.`
-                : accessError?.message || 'Ο λογαριασμός σας δεν έχει αντιστοιχιστεί σε κανένα ενεργό ξενοδοχείο.'}
+                ? t.verifySubtitle(firebaseUser.email ?? '')
+                : accessError?.message || t.noAccessSubtitle}
             </p>
           </div>
 
           {!firebaseUser ? (
             <form onSubmit={(e) => void handleLogin(e)} className="space-y-4 text-left">
               <div>
-                <label className="block text-xs text-text-muted mb-1">Email</label>
+                <label className="block text-xs text-text-muted mb-1">{t.emailLabel}</label>
                 <input
                   type="email"
                   required
@@ -273,7 +313,7 @@ export default function OwnerPortalPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs text-text-muted mb-1">Κωδικός</label>
+                <label className="block text-xs text-text-muted mb-1">{t.passwordLabel}</label>
                 <input
                   type="password"
                   required
@@ -288,7 +328,7 @@ export default function OwnerPortalPage() {
                 disabled={isLoggingIn}
                 className="w-full bg-white hover:bg-gray-200 text-[#0B0B0F] py-2.5 px-4 rounded-lg text-sm font-bold shadow-md border border-white/20 focus:outline-none focus:ring-2 focus:ring-rose-400 transition-colors disabled:opacity-50"
               >
-                {isLoggingIn ? 'Σύνδεση...' : 'Σύνδεση στο Portal'}
+                {isLoggingIn ? t.signingIn : t.signInBtn}
               </button>
             </form>
           ) : (
@@ -300,7 +340,7 @@ export default function OwnerPortalPage() {
                   onClick={() => void handleResendVerification()}
                   className="w-full bg-accent text-white py-2 rounded-lg text-xs font-semibold hover:bg-accent/90 disabled:opacity-50"
                 >
-                  {isSendingVerify ? 'Αποστολή...' : 'Αποστολή email επιβεβαίωσης'}
+                  {isSendingVerify ? t.sendingVerify : t.sendVerifyBtn}
                 </button>
               )}
               <button
@@ -308,14 +348,14 @@ export default function OwnerPortalPage() {
                 onClick={() => window.location.reload()}
                 className="w-full py-2 rounded-lg border border-dark-border bg-dark-bg text-xs text-text-primary hover:border-accent"
               >
-                🔄 Έλεγχος ξανά / Ανανέωση
+                {t.retryRefresh}
               </button>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
                 className="w-full py-2 rounded-lg border border-red-500/30 bg-red-500/10 text-xs text-red-400 hover:bg-red-500/20"
               >
-                Αποσύνδεση
+                {t.logout}
               </button>
             </div>
           )}
@@ -324,7 +364,7 @@ export default function OwnerPortalPage() {
             href="/"
             className="inline-block px-4 py-2 rounded-lg border border-dark-border bg-dark-bg text-text-muted text-xs hover:text-text-primary hover:border-accent"
           >
-            ← Επιστροφή στην αρχική
+            {t.backHome}
           </Link>
         </div>
       </div>
@@ -341,7 +381,7 @@ export default function OwnerPortalPage() {
 
       <header className="bg-dark-card border-b border-dark-border px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <h1 className="text-lg font-bold whitespace-nowrap">🏨 Owner Portal</h1>
+          <h1 className="text-lg font-bold whitespace-nowrap">🏨 {t.portalTitle}</h1>
           {hotels.length > 1 ? (
             <select
               value={selectedHotel.id}
@@ -350,7 +390,7 @@ export default function OwnerPortalPage() {
             >
               {hotels.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {h.name} {h.isActive ? '' : '(Ανενεργό)'}
+                  {h.name} {h.isActive ? '' : t.inactiveTag}
                 </option>
               ))}
             </select>
@@ -363,77 +403,81 @@ export default function OwnerPortalPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <LanguageDropdown
+            language={portalLocale}
+            onSelectLanguage={handleSelectPortalLocale}
+          />
           <Link
             href="/"
-            className="text-xs px-3 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary hover:border-accent"
+            className="text-xs px-3 py-1.5 rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary hover:border-accent whitespace-nowrap"
           >
-            ← Αρχική
+            {t.backHome}
           </Link>
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="text-xs px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20"
+            className="text-xs px-3 py-1.5 rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 whitespace-nowrap"
           >
-            Αποσύνδεση
+            {t.logout}
           </button>
         </div>
       </header>
 
-      <div className="flex border-b border-dark-border bg-dark-card px-4 sm:px-6 overflow-x-auto">
+      <div className="flex border-b border-dark-border bg-dark-card px-2 sm:px-6 overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab('bookings')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-3 px-4 sm:px-6 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'bookings'
               ? 'border-accent text-accent'
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          📋 Κρατήσεις ({bookings.length})
+          📋 {t.tabBookings} ({bookings.length})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('requests')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-3 px-4 sm:px-6 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'requests'
               ? 'border-accent text-accent'
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          🛎️ Αιτήματα ({openRequestsCount > 0 ? `${openRequestsCount}/${requests.length}` : requests.length})
+          🛎️ {t.tabRequests} ({openRequestsCount > 0 ? `${openRequestsCount}/${requests.length}` : requests.length})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('rooms')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-3 px-4 sm:px-6 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'rooms'
               ? 'border-accent text-accent'
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          🛏️ Δωμάτια ({selectedHotel.roomTypes.length})
+          🛏️ {t.tabRooms} ({selectedHotel.roomTypes.length})
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('widget')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-3 px-4 sm:px-6 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'widget'
               ? 'border-accent text-accent'
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          🧩 Widget
+          🧩 {t.tabWidget}
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('notifications')}
-          className={`py-3 px-6 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-3 px-4 sm:px-6 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
             activeTab === 'notifications'
               ? 'border-accent text-accent'
               : 'border-transparent text-text-muted hover:text-text-primary'
           }`}
         >
-          🔔 Ειδοποιήσεις
+          🔔 {t.tabNotifications}
         </button>
       </div>
 
@@ -444,6 +488,7 @@ export default function OwnerPortalPage() {
             isLoading={isLoadingBookings}
             onRefresh={() => void fetchBookings(idToken, selectedHotel.id)}
             onUpdateStatus={handleUpdateBookingStatus}
+            locale={portalLocale}
           />
         )}
 
@@ -453,6 +498,7 @@ export default function OwnerPortalPage() {
             isLoading={isLoadingRequests}
             onRefresh={() => void fetchRequests(idToken, selectedHotel.id)}
             onUpdateStatus={handleUpdateRequestStatus}
+            locale={portalLocale}
           />
         )}
 
@@ -464,11 +510,16 @@ export default function OwnerPortalPage() {
               await fetchMe(idToken);
             }}
             onToast={showToast}
+            locale={portalLocale}
           />
         )}
 
         {activeTab === 'widget' && (
-          <PortalWidgetTab hotel={selectedHotel} onToast={showToast} />
+          <PortalWidgetTab
+            hotel={selectedHotel}
+            onToast={showToast}
+            locale={portalLocale}
+          />
         )}
 
         {activeTab === 'notifications' && (
@@ -479,6 +530,8 @@ export default function OwnerPortalPage() {
               await fetchMe(idToken);
             }}
             onToast={showToast}
+            locale={portalLocale}
+            onBusinessLanguageSaved={handleSelectPortalLocale}
           />
         )}
       </main>

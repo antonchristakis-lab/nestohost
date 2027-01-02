@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { ownerErrorResponse, verifyOwner } from '@/lib/ownerAuth';
 import { serializeAdminHotel } from '@/lib/adminHotelHelpers';
+import { isLocale } from '@/lib/i18n';
 import {
   isNotificationChannel,
   isValidWhatsappPhone,
@@ -44,6 +45,19 @@ export async function PATCH(
     }
 
     const data: Prisma.HotelUpdateInput = {};
+
+    if (body.defaultLanguage !== undefined) {
+      if (!isLocale(body.defaultLanguage)) {
+        return NextResponse.json(
+          {
+            error:
+              'Invalid defaultLanguage. Allowed: el, en, de, it, es, pt, fr, hr, sr.',
+          },
+          { status: 400 }
+        );
+      }
+      data.defaultLanguage = body.defaultLanguage.trim().toLowerCase();
+    }
 
     if (body.notificationChannel !== undefined) {
       if (!isNotificationChannel(body.notificationChannel)) {

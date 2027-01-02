@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ownerErrorResponse, verifyOwner } from '@/lib/ownerAuth';
+import { ALERT_STRINGS } from '@/lib/alertStrings';
+import { isLocale, normalizeLocale } from '@/lib/i18n';
 import { sendHotelierAlert } from '@/lib/notifications';
 import {
   isNotificationChannel,
@@ -42,6 +44,7 @@ export async function POST(
       select: {
         id: true,
         name: true,
+        defaultLanguage: true,
         notificationChannel: true,
         telegramChatId: true,
         whatsappPhone: true,
@@ -54,6 +57,17 @@ export async function POST(
 
     const body = await req.json().catch(() => ({}));
     const payloadBody = body && typeof body === 'object' ? body : {};
+
+    let defaultLanguage = normalizeLocale(hotel.defaultLanguage, 'en');
+    if (payloadBody.defaultLanguage !== undefined) {
+      if (!isLocale(payloadBody.defaultLanguage)) {
+        return NextResponse.json(
+          { error: 'Invalid defaultLanguage.' },
+          { status: 400 }
+        );
+      }
+      defaultLanguage = normalizeLocale(payloadBody.defaultLanguage, 'en');
+    }
 
     let notificationChannel = hotel.notificationChannel;
     if (payloadBody.notificationChannel !== undefined) {
@@ -102,21 +116,24 @@ export async function POST(
       );
     }
 
+    const alertCopy = ALERT_STRINGS[defaultLanguage];
+
     const dispatch = await sendHotelierAlert(
       {
         id: hotel.id,
         name: hotel.name,
+        defaultLanguage,
         notificationChannel,
         telegramChatId,
         whatsappPhone,
       },
       {
-        title: 'Δοκιμαστική Ειδοποίηση NestoHost',
+        title: alertCopy.testTitle,
         hotelName: hotel.name,
         category: 'TEST',
-        message:
-          'Αν βλέπετε αυτό το μήνυμα, οι ειδοποιήσεις του ξενοδοχείου σας λειτουργούν κανονικά!',
+        message: alertCopy.testMessage,
         createdAt: new Date(),
+        locale: defaultLanguage,
       }
     );
 

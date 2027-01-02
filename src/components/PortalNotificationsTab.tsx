@@ -2,6 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import {
+  LOCALE_FLAGS,
+  LOCALE_LABELS,
+  LOCALE_NAMES,
+  SUPPORTED_LOCALES,
+  normalizeLocale,
+  type Locale,
+} from '@/lib/i18n';
+import { PORTAL_STRINGS } from '@/lib/portalI18n';
+import {
   normalizeNotificationChannel,
   type NotificationChannel,
 } from '@/lib/notificationTypes';
@@ -12,6 +21,8 @@ interface Props {
   idToken: string;
   onSaved: () => Promise<void>;
   onToast: (msg: string) => void;
+  locale: Locale;
+  onBusinessLanguageSaved?: (locale: Locale) => void;
 }
 
 interface ChannelOption {
@@ -27,34 +38,18 @@ interface TestResultState {
   details: string[];
 }
 
-const CHANNEL_OPTIONS: ChannelOption[] = [
-  {
-    value: 'TELEGRAM',
-    label: 'Telegram',
-    icon: '✈️',
-    description: 'Άμεσες ειδοποιήσεις μέσω @nestohost_bot στο Telegram.',
-  },
-  {
-    value: 'WHATSAPP',
-    label: 'WhatsApp',
-    icon: '💬',
-    description: 'Άμεσες ειδοποιήσεις στον αριθμό WhatsApp σας (Meta Cloud API).',
-  },
-  {
-    value: 'BOTH',
-    label: 'Και τα δύο',
-    icon: '📲',
-    description: 'Αποστολή ειδοποίησης ταυτόχρονα σε Telegram και WhatsApp.',
-  },
-  {
-    value: 'NONE',
-    label: 'Καμία',
-    icon: '🔕',
-    description: 'Προσωρινή απενεργοποίηση ειδοποιήσεων (παραμένουν στο Portal).',
-  },
-];
-
-export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Props) {
+export function PortalNotificationsTab({
+  hotel,
+  idToken,
+  onSaved,
+  onToast,
+  locale,
+  onBusinessLanguageSaved,
+}: Props) {
+  const t = PORTAL_STRINGS[locale];
+  const [defaultLanguage, setDefaultLanguage] = useState<Locale>(() =>
+    normalizeLocale(hotel.defaultLanguage, 'en')
+  );
   const [channel, setChannel] = useState<NotificationChannel>(() =>
     normalizeNotificationChannel(hotel.notificationChannel)
   );
@@ -66,12 +61,46 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
   const [testResult, setTestResult] = useState<TestResultState | null>(null);
 
   useEffect(() => {
+    setDefaultLanguage(normalizeLocale(hotel.defaultLanguage, 'en'));
     setChannel(normalizeNotificationChannel(hotel.notificationChannel));
     setTelegramChatId(hotel.telegramChatId ?? '');
     setWhatsappPhone(hotel.whatsappPhone ?? '');
     setError(null);
     setTestResult(null);
-  }, [hotel.id, hotel.notificationChannel, hotel.telegramChatId, hotel.whatsappPhone]);
+  }, [
+    hotel.id,
+    hotel.defaultLanguage,
+    hotel.notificationChannel,
+    hotel.telegramChatId,
+    hotel.whatsappPhone,
+  ]);
+
+  const channelOptions: ChannelOption[] = [
+    {
+      value: 'TELEGRAM',
+      label: t.channelTelegram,
+      icon: '✈️',
+      description: t.channelTelegramDesc,
+    },
+    {
+      value: 'WHATSAPP',
+      label: t.channelWhatsapp,
+      icon: '💬',
+      description: t.channelWhatsappDesc,
+    },
+    {
+      value: 'BOTH',
+      label: t.channelBoth,
+      icon: '📲',
+      description: t.channelBothDesc,
+    },
+    {
+      value: 'NONE',
+      label: t.channelNone,
+      icon: '🔕',
+      description: t.channelNoneDesc,
+    },
+  ];
 
   const showTelegramFields = channel === 'TELEGRAM' || channel === 'BOTH';
   const showWhatsappFields = channel === 'WHATSAPP' || channel === 'BOTH';
@@ -91,6 +120,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
             Authorization: 'Bearer ' + idToken,
           },
           body: JSON.stringify({
+            defaultLanguage,
             notificationChannel: channel,
             telegramChatId: telegramChatId.trim() || null,
             whatsappPhone: whatsappPhone.trim() || null,
@@ -102,9 +132,10 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       await onSaved();
-      onToast('Οι ρυθμίσεις ειδοποιήσεων αποθηκεύτηκαν!');
+      onBusinessLanguageSaved?.(defaultLanguage);
+      onToast(PORTAL_STRINGS[defaultLanguage].settingsSavedToast);
     } catch (err: any) {
-      setError(err?.message || 'Σφάλμα αποθήκευσης ρυθμίσεων ειδοποιήσεων.');
+      setError(err?.message || `HTTP Error`);
     } finally {
       setIsSaving(false);
     }
@@ -124,6 +155,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
             Authorization: 'Bearer ' + idToken,
           },
           body: JSON.stringify({
+            defaultLanguage,
             notificationChannel: channel,
             telegramChatId: telegramChatId.trim() || null,
             whatsappPhone: whatsappPhone.trim() || null,
@@ -134,7 +166,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
       if (!res.ok) {
         setTestResult({
           kind: 'error',
-          title: 'Αδυναμία αποστολής δοκιμαστικής ειδοποίησης',
+          title: t.testFailTitle,
           details: [data.error || `HTTP ${res.status}`],
         });
         return;
@@ -149,47 +181,47 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
       if (tg?.attempted) {
         if (tg.ok) {
           anyOk = true;
-          details.push('✅ Telegram: Η δοκιμαστική ειδοποίηση στάλθηκε επιτυχώς.');
+          details.push(t.testTgOk);
         } else {
           allOk = false;
-          details.push(`❌ Telegram: ${tg.reason || 'Αποτυχία αποστολής.'}`);
+          details.push(t.testTgFail(tg.reason));
         }
       }
       if (wa?.attempted) {
         if (wa.ok) {
           anyOk = true;
-          details.push('✅ WhatsApp: Η δοκιμαστική ειδοποίηση στάλθηκε επιτυχώς.');
+          details.push(t.testWaOk);
         } else {
           allOk = false;
-          details.push(`❌ WhatsApp: ${wa.reason || 'Αποτυχία αποστολής.'}`);
+          details.push(t.testWaFail(wa.reason));
         }
       }
 
       if (anyOk && allOk) {
         setTestResult({
           kind: 'success',
-          title: 'Η δοκιμαστική ειδοποίηση στάλθηκε!',
+          title: t.testSuccessTitle,
           details,
         });
-        onToast('Η δοκιμαστική ειδοποίηση στάλθηκε επιτυχώς!');
+        onToast(t.testSuccessTitle);
       } else if (anyOk) {
         setTestResult({
           kind: 'warning',
-          title: 'Μερική επιτυχία αποστολής',
+          title: t.testPartialTitle,
           details,
         });
       } else {
         setTestResult({
           kind: 'error',
-          title: 'Η δοκιμαστική ειδοποίηση δεν στάλθηκε',
-          details: details.length > 0 ? details : ['Ελέγξτε τις ρυθμίσεις και τα API keys.'],
+          title: t.testFailTitle,
+          details: details.length > 0 ? details : [t.testFailTitle],
         });
       }
     } catch (err: any) {
       setTestResult({
         kind: 'error',
-        title: 'Σφάλμα δικτύου',
-        details: [err?.message || 'Δεν ήταν δυνατή η επικοινωνία με το server.'],
+        title: t.testNetErrorTitle,
+        details: [err?.message || t.testNetErrorTitle],
       });
     } finally {
       setIsTesting(false);
@@ -205,11 +237,9 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
       <div className="bg-dark-card border border-dark-border rounded-xl p-6 shadow-xl space-y-6">
         <div>
           <h2 className="text-base font-bold text-text-primary">
-            🔔 Ρυθμίσεις Ειδοποιήσεων — {hotel.name}
+            {t.notifTitle(hotel.name)}
           </h2>
-          <p className="text-xs text-text-muted mt-1">
-            Επιλέξτε πώς θέλετε να ενημερώνεστε άμεσα για νέα αιτήματα κρατήσεων και αιτήματα επισκεπτών.
-          </p>
+          <p className="text-xs text-text-muted mt-1">{t.notifSubtitle}</p>
         </div>
 
         {error && (
@@ -238,12 +268,34 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
         )}
 
         <form onSubmit={(e) => void handleSave(e)} className="space-y-6">
+          <div className="rounded-xl border border-dark-border bg-dark-bg/50 p-4 space-y-2.5">
+            <label
+              htmlFor="hotel-default-language"
+              className="block text-xs font-semibold text-text-primary"
+            >
+              {t.businessLangLabel}
+            </label>
+            <select
+              id="hotel-default-language"
+              value={defaultLanguage}
+              onChange={(e) => setDefaultLanguage(normalizeLocale(e.target.value, 'en'))}
+              className={`${inputClass} sm:max-w-xs`}
+            >
+              {SUPPORTED_LOCALES.map((loc) => (
+                <option key={loc} value={loc}>
+                  {LOCALE_FLAGS[loc]} {LOCALE_NAMES[loc]} ({LOCALE_LABELS[loc]})
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-text-muted">{t.businessLangHint}</p>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-text-primary mb-2.5">
-              Κανάλι Ειδοποιήσεων
+              {t.channelLabel}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {CHANNEL_OPTIONS.map((option) => {
+              {channelOptions.map((option) => {
                 const selected = channel === option.value;
                 return (
                   <button
@@ -286,47 +338,35 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
           {showTelegramFields && (
             <div className="rounded-xl border border-dark-border bg-dark-bg/50 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-text-primary">✈️ Ρυθμίσεις Telegram</h3>
+                <h3 className="text-sm font-bold text-text-primary">{t.telegramSectionTitle}</h3>
                 <a
                   href="https://t.me/nestohost_bot"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-[11px] font-medium text-accent hover:underline"
                 >
-                  Άνοιγμα @nestohost_bot ↗
+                  {t.openBotLink}
                 </a>
               </div>
               <div>
                 <label htmlFor="telegram-chat-id" className={labelClass}>
-                  Telegram Chat ID
+                  {t.telegramChatIdLabel}
                 </label>
                 <input
                   id="telegram-chat-id"
                   type="text"
                   value={telegramChatId}
                   onChange={(e) => setTelegramChatId(e.target.value)}
-                  placeholder="π.χ. 123456789 ή -1001234567890"
+                  placeholder="123456789 / -1001234567890"
                   className={`${inputClass} font-mono sm:max-w-md`}
                 />
               </div>
               <div className="rounded-lg border border-dark-border bg-dark-card/70 p-3 text-[11px] text-text-muted space-y-1">
-                <div className="font-semibold text-text-primary">
-                  Πώς να βρείτε το Telegram Chat ID σας:
-                </div>
+                <div className="font-semibold text-text-primary">{t.telegramHowToTitle}</div>
                 <ol className="list-decimal list-inside space-y-0.5">
-                  <li>
-                    Ανοίξτε το{' '}
-                    <span className="font-mono text-text-primary">@nestohost_bot</span> στο Telegram και πατήστε{' '}
-                    <strong>Start</strong>.
-                  </li>
-                  <li>
-                    Μπορείτε επίσης να προσθέσετε το{' '}
-                    <span className="font-mono text-text-primary">@nestohost_bot</span> σε ένα group της ομάδας σας.
-                  </li>
-                  <li>
-                    Επικολλήστε παραπάνω το Chat ID (π.χ. από bot όπως το{' '}
-                    <span className="font-mono">@userinfobot</span>). Αν μείνει κενό, χρησιμοποιείται το προεπιλεγμένο Chat ID συστήματος.
-                  </li>
+                  <li>{t.telegramStep1}</li>
+                  <li>{t.telegramStep2}</li>
+                  <li>{t.telegramStep3}</li>
                 </ol>
               </div>
             </div>
@@ -334,10 +374,10 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
 
           {showWhatsappFields && (
             <div className="rounded-xl border border-dark-border bg-dark-bg/50 p-4 space-y-3">
-              <h3 className="text-sm font-bold text-text-primary">💬 Ρυθμίσεις WhatsApp</h3>
+              <h3 className="text-sm font-bold text-text-primary">{t.whatsappSectionTitle}</h3>
               <div>
                 <label htmlFor="whatsapp-phone" className={labelClass}>
-                  WhatsApp Τηλέφωνο (διεθνής μορφή)
+                  {t.whatsappPhoneLabel}
                 </label>
                 <input
                   id="whatsapp-phone"
@@ -347,10 +387,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
                   placeholder="+306912345678"
                   className={`${inputClass} font-mono sm:max-w-md`}
                 />
-                <p className="text-[11px] text-text-muted mt-1.5">
-                  Συμπληρώστε τον αριθμό σε διεθνή μορφή E.164 με κωδικό χώρας (π.χ.{' '}
-                  <span className="font-mono text-text-primary">+306912345678</span>). Οι αποστολές γίνονται μέσω Meta WhatsApp Cloud API.
-                </p>
+                <p className="text-[11px] text-text-muted mt-1.5">{t.whatsappPhoneHint}</p>
               </div>
             </div>
           )}
@@ -362,7 +399,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
               onClick={() => void handleSendTest()}
               className="px-4 py-2 text-xs font-semibold rounded-lg border border-dark-border bg-dark-bg text-text-primary hover:border-accent transition-colors disabled:opacity-50"
             >
-              {isTesting ? 'Αποστολή δοκιμής...' : '🧪 Αποστολή Δοκιμής'}
+              {isTesting ? t.sendingTest : t.sendTestBtn}
             </button>
 
             <button
@@ -370,7 +407,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
               disabled={isSaving}
               className="px-5 py-2 rounded-lg bg-accent hover:bg-accent/90 text-white text-sm font-semibold transition-colors disabled:opacity-50"
             >
-              {isSaving ? 'Αποθήκευση...' : 'Αποθήκευση Ρυθμίσεων'}
+              {isSaving ? t.saving : t.saveSettingsBtn}
             </button>
           </div>
         </form>

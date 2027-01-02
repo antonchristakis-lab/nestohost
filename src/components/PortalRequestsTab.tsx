@@ -2,18 +2,20 @@
 
 import { useState } from 'react';
 import {
-  GUEST_REQUEST_CATEGORY_LABELS,
-  GUEST_REQUEST_STATUS_LABELS,
-  type GuestRequestCategory,
+  getGuestRequestCategoryLabel,
+  getGuestRequestStatusLabel,
   type GuestRequestDTO,
   type GuestRequestStatus,
 } from '@/lib/guestRequestTypes';
+import { INTL_LOCALE_MAP, type Locale } from '@/lib/i18n';
+import { PORTAL_STRINGS } from '@/lib/portalI18n';
 
 interface Props {
   requests: GuestRequestDTO[];
   isLoading: boolean;
   onRefresh: () => void;
   onUpdateStatus: (id: string, status: GuestRequestStatus) => Promise<void>;
+  locale?: Locale;
 }
 
 const STATUS_BADGE: Record<string, string> = {
@@ -29,7 +31,15 @@ const CATEGORY_BADGE: Record<string, string> = {
   OTHER: 'bg-dark-bg text-text-muted border-dark-border',
 };
 
-export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStatus }: Props) {
+export function PortalRequestsTab({
+  requests,
+  isLoading,
+  onRefresh,
+  onUpdateStatus,
+  locale = 'en',
+}: Props) {
+  const t = PORTAL_STRINGS[locale];
+  const intlLocale = INTL_LOCALE_MAP[locale];
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'IN_PROGRESS' | 'DONE'>('ALL');
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -60,24 +70,24 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-dark-card p-4 rounded-xl border border-dark-border">
         <input
           type="text"
-          placeholder="Αναζήτηση (μήνυμα, μονάδα, κατηγορία, κωδικός)..."
+          placeholder={t.requestsSearch}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="px-3 py-2 text-sm bg-dark-bg border border-dark-border rounded-lg text-text-primary focus:outline-none focus:border-accent w-full sm:w-96"
         />
         <div className="flex flex-wrap items-center gap-2 justify-end">
-          <div className="flex rounded-lg border border-dark-border bg-dark-bg p-1 text-xs">
+          <div className="flex rounded-lg border border-dark-border bg-dark-bg p-1 text-xs overflow-x-auto max-w-full">
             {([
-              ['ALL', 'Όλα'],
-              ['OPEN', 'OPEN'],
-              ['IN_PROGRESS', 'IN_PROGRESS'],
-              ['DONE', 'DONE'],
+              ['ALL', t.all],
+              ['OPEN', getGuestRequestStatusLabel('OPEN', locale)],
+              ['IN_PROGRESS', getGuestRequestStatusLabel('IN_PROGRESS', locale)],
+              ['DONE', getGuestRequestStatusLabel('DONE', locale)],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setStatusFilter(key)}
-                className={`px-2.5 py-1 rounded-md transition-colors ${
+                className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap ${
                   statusFilter === key
                     ? 'bg-accent text-white font-medium'
                     : 'text-text-muted hover:text-text-primary'
@@ -91,9 +101,9 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
             type="button"
             onClick={onRefresh}
             disabled={isLoading}
-            className="px-3 py-2 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary disabled:opacity-50"
+            className="px-3 py-2 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary disabled:opacity-50 whitespace-nowrap"
           >
-            {isLoading ? '⌛...' : '🔄 Ανανέωση'}
+            {isLoading ? t.loadingDots : t.refresh}
           </button>
         </div>
       </div>
@@ -103,26 +113,24 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-dark-border bg-dark-bg/50 text-xs text-text-muted uppercase tracking-wider">
-                <th className="p-4">Μονάδα & Ώρα</th>
-                <th className="p-4">Κατηγορία</th>
-                <th className="p-4">Μήνυμα</th>
-                <th className="p-4">Status</th>
-                <th className="p-4 text-right">Ενέργειες</th>
+                <th className="p-4">{t.requestsColUnitTime}</th>
+                <th className="p-4">{t.requestsColCategory}</th>
+                <th className="p-4">{t.requestsColMessage}</th>
+                <th className="p-4">{t.status}</th>
+                <th className="p-4 text-right">{t.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-dark-border text-sm">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="p-8 text-center text-text-muted">
-                    Δεν βρέθηκαν αιτήματα επισκεπτών.
+                    {t.requestsEmpty}
                   </td>
                 </tr>
               ) : (
                 filtered.map((r) => {
-                  const catLabel =
-                    GUEST_REQUEST_CATEGORY_LABELS[r.category as GuestRequestCategory] ?? r.category;
-                  const statusLabel =
-                    GUEST_REQUEST_STATUS_LABELS[r.status as GuestRequestStatus] ?? r.status;
+                  const catLabel = getGuestRequestCategoryLabel(r.category, locale) ?? r.category;
+                  const statusLabel = getGuestRequestStatusLabel(r.status, locale);
                   const busy = updatingId === r.id;
                   return (
                     <tr key={r.id} className="hover:bg-dark-bg/30 align-top">
@@ -133,11 +141,11 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
                           </span>
                         ) : (
                           <span className="inline-block text-[11px] text-text-muted mb-1">
-                            Γενικό
+                            {t.requestsGeneral}
                           </span>
                         )}
                         <div className="text-[11px] text-text-muted">
-                          {new Date(r.createdAt).toLocaleString('el-GR')}
+                          {new Date(r.createdAt).toLocaleString(intlLocale)}
                         </div>
                         <div className="text-[10px] font-mono text-text-muted">{r.id}</div>
                       </td>
@@ -172,7 +180,7 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
                                 onClick={() => void setStatus(r.id, 'IN_PROGRESS')}
                                 className="px-2.5 py-1.5 rounded-lg text-[11px] border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary disabled:opacity-40"
                               >
-                                Σε εξέλιξη
+                                {t.requestsMarkProgress}
                               </button>
                             )}
                             <button
@@ -181,7 +189,7 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
                               onClick={() => void setStatus(r.id, 'DONE')}
                               className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-40"
                             >
-                              ✓ Ολοκλήρωση
+                              {t.requestsMarkDone}
                             </button>
                           </>
                         ) : (
@@ -191,7 +199,7 @@ export function PortalRequestsTab({ requests, isLoading, onRefresh, onUpdateStat
                             onClick={() => void setStatus(r.id, 'OPEN')}
                             className="px-2.5 py-1.5 rounded-lg text-[11px] border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary disabled:opacity-40"
                           >
-                            Επαναφορά σε OPEN
+                            {t.requestsReopen}
                           </button>
                         )}
                       </td>

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { normalizeLocale } from '@/lib/i18n';
 import { normalizeNotificationChannel } from '@/lib/notificationTypes';
 
 export const HOTEL_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -41,6 +42,7 @@ export function serializeAdminHotel(hotel: {
   amenities: string[];
   cancellationPolicy: string;
   bookingUrl: string | null;
+  defaultLanguage?: string | null;
   notificationChannel?: string;
   telegramChatId?: string | null;
   whatsappPhone?: string | null;
@@ -84,6 +86,7 @@ export function serializeAdminHotel(hotel: {
     amenities: hotel.amenities,
     cancellationPolicy: hotel.cancellationPolicy,
     bookingUrl: hotel.bookingUrl,
+    defaultLanguage: normalizeLocale(hotel.defaultLanguage, 'en'),
     notificationChannel: normalizeNotificationChannel(hotel.notificationChannel),
     telegramChatId: hotel.telegramChatId ?? null,
     whatsappPhone: hotel.whatsappPhone ?? null,

@@ -220,7 +220,7 @@ export default function ChatInterface({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!widgetMode && quota && (
               <span className="hidden sm:inline-block text-[11px] px-2.5 py-1 rounded-full bg-dark-bg border border-dark-border text-text-muted">
                 {t.quotaLabel(quota.remaining, quota.limit)}
@@ -270,6 +270,8 @@ export default function ChatInterface({
                     >
                       {tool === 'create_booking_inquiry'
                         ? `✅ ${t.toolBooking}`
+                        : tool === 'create_guest_request'
+                        ? `🛎️ ${t.toolRequest}`
                         : `🔍 ${t.toolAvailability}`}
                     </span>
                   ))}

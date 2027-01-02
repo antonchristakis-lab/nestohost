@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import type { HotelRoomTypeDTO } from '@/lib/hotelTypes';
+import type { Locale } from '@/lib/i18n';
+import { PORTAL_STRINGS } from '@/lib/portalI18n';
 import type { AdminHotel } from './AdminHotelsTab';
 
 interface RoomFormState {
@@ -27,9 +29,11 @@ interface Props {
   idToken: string;
   onRefresh: () => Promise<void>;
   onToast: (msg: string) => void;
+  locale?: Locale;
 }
 
-export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
+export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast, locale = 'en' }: Props) {
+  const t = PORTAL_STRINGS[locale];
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
   const [form, setForm] = useState<RoomFormState>(EMPTY_FORM);
@@ -94,7 +98,7 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
       await onRefresh();
-      onToast(editingRoomId ? 'Ο τύπος δωματίου ενημερώθηκε!' : 'Ο τύπος δωματίου προστέθηκε!');
+      onToast(t.roomsSavedToast(Boolean(editingRoomId)));
       closeForm();
     } catch (err: any) {
       setError(err?.message || 'Σφάλμα αποθήκευσης δωματίου.');
@@ -104,7 +108,7 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
   };
 
   const handleDelete = async (rt: HotelRoomTypeDTO) => {
-    if (!window.confirm(`Να διαγραφεί ο τύπος δωματίου "${rt.name}";`)) return;
+    if (!window.confirm(t.roomsDeleteConfirm(rt.name))) return;
     setBusyId(rt.id);
     try {
       const res = await fetch(`/api/portal/rooms/${encodeURIComponent(rt.id)}`, {
@@ -115,7 +119,7 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       if (editingRoomId === rt.id) closeForm();
       await onRefresh();
-      onToast(`Ο τύπος δωματίου "${rt.name}" διαγράφηκε.`);
+      onToast(t.roomsDeletedToast(rt.name));
     } catch (err: any) {
       alert(err?.message || 'Σφάλμα διαγραφής δωματίου.');
     } finally {
@@ -131,9 +135,9 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-dark-card p-4 rounded-xl border border-dark-border">
         <div>
-          <h2 className="text-sm font-bold text-text-primary">Τύποι Δωματίων — {hotel.name}</h2>
+          <h2 className="text-sm font-bold text-text-primary">{t.roomsTitle(hotel.name)}</h2>
           <p className="text-xs text-text-muted">
-            {hotel.roomTypes.length} τύποι • {hotel.totalRooms} δωμάτια συνολικά
+            {t.roomsSummary(hotel.roomTypes.length, hotel.totalRooms)}
           </p>
         </div>
         <button
@@ -141,7 +145,7 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
           onClick={openCreate}
           className="px-4 py-2 text-xs font-semibold rounded-lg bg-accent hover:bg-accent/90 text-white transition-colors"
         >
-          + Προσθήκη Δωματίου
+          {t.roomsAddBtn}
         </button>
       </div>
 
@@ -152,10 +156,10 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-text-primary">
-              {editingRoomId ? `✏️ Επεξεργασία: ${form.name}` : '➕ Νέος Τύπος Δωματίου'}
+              {editingRoomId ? t.roomsEditTitle(form.name) : t.roomsNewTitle}
             </h3>
             <button type="button" onClick={closeForm} className="text-xs text-text-muted hover:text-text-primary">
-              Ακύρωση
+              {t.cancel}
             </button>
           </div>
           {error && (
@@ -165,38 +169,38 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="sm:col-span-2">
-              <label className={labelClass}>Όνομα Τύπου *</label>
+              <label className={labelClass}>{t.roomsFieldName}</label>
               <input type="text" required value={form.name} onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Μέγ. Άτομα *</label>
+              <label className={labelClass}>{t.roomsFieldMaxGuests}</label>
               <input type="number" min={1} step={1} required value={form.maxGuests} onChange={(e) => setForm((p) => ({ ...p, maxGuests: e.target.value }))} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Πλήθος *</label>
+              <label className={labelClass}>{t.roomsFieldCount}</label>
               <input type="number" min={0} step={1} required value={form.totalRooms} onChange={(e) => setForm((p) => ({ ...p, totalRooms: e.target.value }))} className={inputClass} />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div className="col-span-2">
-                <label className={labelClass}>Τιμή/βράδυ *</label>
+                <label className={labelClass}>{t.roomsFieldPrice}</label>
                 <input type="number" min={0} step="0.01" required value={form.basePricePerNight} onChange={(e) => setForm((p) => ({ ...p, basePricePerNight: e.target.value }))} className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Νόμ.</label>
+                <label className={labelClass}>{t.roomsFieldCurrency}</label>
                 <input type="text" required maxLength={5} value={form.currency} onChange={(e) => setForm((p) => ({ ...p, currency: e.target.value.toUpperCase() }))} className={inputClass} />
               </div>
             </div>
           </div>
           <div>
-            <label className={labelClass}>Περιγραφή *</label>
+            <label className={labelClass}>{t.roomsFieldDesc}</label>
             <input type="text" required value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} className={inputClass} />
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={closeForm} className="px-3 py-1.5 text-xs rounded-lg border border-dark-border bg-dark-bg text-text-muted hover:text-text-primary">
-              Ακύρωση
+              {t.cancel}
             </button>
             <button type="submit" disabled={isSaving} className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-accent text-white hover:bg-accent/90 disabled:opacity-50">
-              {isSaving ? 'Αποθήκευση...' : editingRoomId ? 'Ενημέρωση' : 'Προσθήκη'}
+              {isSaving ? t.saving : editingRoomId ? t.roomsUpdateBtn : t.roomsCreateBtn}
             </button>
           </div>
         </form>
@@ -205,18 +209,18 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
       <div className="bg-dark-card border border-dark-border rounded-xl overflow-hidden shadow-xl">
         {hotel.roomTypes.length === 0 ? (
           <div className="p-8 text-center text-sm text-text-muted">
-            Δεν υπάρχουν καταχωρημένοι τύποι δωματίων ακόμα.
+            {t.roomsEmpty}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-dark-border bg-dark-bg/50 text-xs text-text-muted uppercase tracking-wider">
-                  <th className="p-4">Τύπος</th>
-                  <th className="p-4">Χωρητικότητα</th>
-                  <th className="p-4">Πλήθος</th>
-                  <th className="p-4">Τιμή/Βράδυ</th>
-                  <th className="p-4 text-right">Ενέργειες</th>
+                  <th className="p-4">{t.roomsColType}</th>
+                  <th className="p-4">{t.roomsColCapacity}</th>
+                  <th className="p-4">{t.roomsColCount}</th>
+                  <th className="p-4">{t.roomsColPrice}</th>
+                  <th className="p-4 text-right">{t.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-border">
@@ -226,8 +230,8 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
                       <div className="font-semibold text-text-primary">{rt.name}</div>
                       <div className="text-xs text-text-muted max-w-md">{rt.description}</div>
                     </td>
-                    <td className="p-4 text-xs whitespace-nowrap">έως {rt.maxGuests} άτομα</td>
-                    <td className="p-4 text-xs whitespace-nowrap">{rt.totalRooms} δωμ.</td>
+                    <td className="p-4 text-xs whitespace-nowrap">{t.roomsUpTo(rt.maxGuests)}</td>
+                    <td className="p-4 text-xs whitespace-nowrap">{t.roomsShort(rt.totalRooms)}</td>
                     <td className="p-4 font-semibold text-emerald-400 whitespace-nowrap">
                       {rt.basePricePerNight.toFixed(2)} {rt.currency}
                     </td>
@@ -238,7 +242,7 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
                         onClick={() => openEdit(rt)}
                         className="px-2.5 py-1 text-xs rounded border border-dark-border bg-dark-bg text-text-primary hover:border-accent disabled:opacity-40"
                       >
-                        ✏️ Επεξεργασία
+                        {t.edit}
                       </button>
                       <button
                         type="button"
@@ -246,7 +250,7 @@ export function PortalRoomsTab({ hotel, idToken, onRefresh, onToast }: Props) {
                         onClick={() => void handleDelete(rt)}
                         className="px-2.5 py-1 text-xs rounded border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 disabled:opacity-40"
                       >
-                        🗑️ Διαγραφή
+                        {t.delete}
                       </button>
                     </td>
                   </tr>
