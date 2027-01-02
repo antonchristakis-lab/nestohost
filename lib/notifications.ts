@@ -9,7 +9,8 @@ import {
 } from '@/lib/notificationTypes';
 import { sendTelegramAlert, type TelegramAlertPayload } from '@/lib/telegram';
 
-const TWILIO_TIMEOUT_MS = 8000;
+const WHATSAPP_TIMEOUT_MS = 8000;
+const META_GRAPH_API_VERSION = 'v21.0';
 
 export type HotelierAlertPayload = TelegramAlertPayload;
 
@@ -84,68 +85,95 @@ export function formatWhatsAppAlertMessage(payload: HotelierAlertPayload): strin
   return lines.join('\n');
 }
 
-function toTwilioWhatsAppAddress(rawPhone: string): string {
-  return `whatsapp:${normalizeWhatsappPhone(rawPhone)}`;
+function sanitizeTemplateParam(value: string): string {
+  return value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 /**
- * Στέλνει ειδοποίηση μέσω Twilio WhatsApp REST API.
- * Αν λείπουν τα Twilio env vars ή το τηλέφωνο, κάνει απλώς log χωρίς να κρασάρει.
+ * Στέλνει ειδοποίηση μέσω του επίσημου Meta WhatsApp Cloud API.
+ * Αν λείπουν τα WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID ή το τηλέφωνο,
+ * κάνει απλώς log χωρίς να κρασάρει.
  */
 export async function sendWhatsAppAlert(
   phone: string | null | undefined,
   payload: HotelierAlertPayload
 ): Promise<boolean> {
   try {
-    const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
-    const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
-    const fromRaw = process.env.TWILIO_WHATSAPP_FROM?.trim();
+    const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+    const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
 
-    if (!accountSid || !authToken || !fromRaw) {
+    if (!accessToken || !phoneNumberId) {
       console.warn(
-        'WhatsApp alert skipped: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, or TWILIO_WHATSAPP_FROM is not configured.'
+        'WhatsApp alert skipped: WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID is not configured.'
       );
       return false;
     }
 
-    const toRaw = typeof phone === 'string' ? normalizeWhatsappPhone(phone) : '';
-    if (!toRaw) {
+    const toNormalized = typeof phone === 'string' ? normalizeWhatsappPhone(phone) : '';
+    const toDigits = toNormalized.replace(/^\+/, '');
+    if (!toDigits) {
       console.warn('WhatsApp alert skipped: whatsappPhone is not configured for this hotel.');
       return false;
     }
 
-    const fromAddress = fromRaw.toLowerCase().startsWith('whatsapp:')
-      ? fromRaw
-      : toTwilioWhatsAppAddress(fromRaw);
-    const toAddress = toTwilioWhatsAppAddress(toRaw);
+    const configuredTemplate = process.env.WHATSAPP_TEMPLATE_NAME?.trim();
+    const isHelloWorld = !configuredTemplate || configuredTemplate === 'hello_world';
+    const templateLang = process.env.WHATSAPP_TEMPLATE_LANG?.trim() || 'el';
 
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`;
-    const body = new URLSearchParams({
-      From: fromAddress,
-      To: toAddress,
-      Body: formatWhatsAppAlertMessage(payload),
-    });
+    const template = isHelloWorld
+      ? {
+          name: 'hello_world',
+          language: { code: 'en_US' },
+        }
+      : {
+          name: configuredTemplate,
+          language: { code: templateLang },
+          components: [
+            {
+              type: 'body',
+              parameters: [
+                {
+                  type: 'text',
+                  text: sanitizeTemplateParam(payload.hotelName) || '-',
+                },
+                {
+                  type: 'text',
+                  text: sanitizeTemplateParam(payload.message) || '-',
+                },
+              ],
+            },
+          ],
+        };
 
-    const authHeader = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
+    const url = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`;
+    const body = {
+      messaging_product: 'whatsapp',
+      to: toDigits,
+      type: 'template',
+      template,
+    };
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), TWILIO_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), WHATSAPP_TIMEOUT_MS);
 
     try {
       const response = await fetch(url, {
         method: 'POST',
         headers: {
-          Authorization: `Basic ${authHeader}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
         },
-        body: body.toString(),
+        body: JSON.stringify(body),
         signal: controller.signal,
       });
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => '');
         console.error(
-          `Twilio WhatsApp API error (HTTP ${response.status}):`,
+          `Meta WhatsApp Cloud API error (HTTP ${response.status}):`,
           errorText || response.statusText
         );
         return false;
@@ -217,15 +245,14 @@ export async function sendHotelierAlert(
           const ok = await sendWhatsAppAlert(hotel.whatsappPhone, payload);
           result.whatsapp.ok = ok;
           if (!ok) {
-            const hasTwilioEnv =
-              Boolean(process.env.TWILIO_ACCOUNT_SID?.trim()) &&
-              Boolean(process.env.TWILIO_AUTH_TOKEN?.trim()) &&
-              Boolean(process.env.TWILIO_WHATSAPP_FROM?.trim());
-            result.whatsapp.reason = !hasTwilioEnv
-              ? 'Λείπουν τα Twilio WhatsApp keys στο server.'
+            const hasMetaEnv =
+              Boolean(process.env.WHATSAPP_ACCESS_TOKEN?.trim()) &&
+              Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID?.trim());
+            result.whatsapp.reason = !hasMetaEnv
+              ? 'Λείπουν τα WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID στο server.'
               : !hotel.whatsappPhone?.trim()
               ? 'Δεν έχει οριστεί WhatsApp τηλέφωνο.'
-              : 'Η αποστολή μέσω WhatsApp (Twilio) απέτυχε.';
+              : 'Η αποστολή μέσω Meta WhatsApp Cloud API απέτυχε.';
           }
         } catch (error) {
           console.error('WhatsApp dispatch error in sendHotelierAlert:', error);

@@ -38,7 +38,7 @@ const CHANNEL_OPTIONS: ChannelOption[] = [
     value: 'WHATSAPP',
     label: 'WhatsApp',
     icon: '💬',
-    description: 'Άμεσες ειδοποιήσεις στον αριθμό WhatsApp σας (Twilio).',
+    description: 'Άμεσες ειδοποιήσεις στον αριθμό WhatsApp σας (Meta Cloud API).',
   },
   {
     value: 'BOTH',
@@ -349,7 +349,7 @@ export function PortalNotificationsTab({ hotel, idToken, onSaved, onToast }: Pro
                 />
                 <p className="text-[11px] text-text-muted mt-1.5">
                   Συμπληρώστε τον αριθμό σε διεθνή μορφή E.164 με κωδικό χώρας (π.χ.{' '}
-                  <span className="font-mono text-text-primary">+306912345678</span>). Οι αποστολές γίνονται μέσω Twilio WhatsApp API.
+                  <span className="font-mono text-text-primary">+306912345678</span>). Οι αποστολές γίνονται μέσω Meta WhatsApp Cloud API.
                 </p>
               </div>
             </div>
